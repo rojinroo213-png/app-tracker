@@ -1,4 +1,4 @@
-import { addDays, dayOfYear, daysInYear, todayISO, weekStart } from './dates';
+import { addDays, dayOfYear, daysInYear, todayISO, weekStart, weekdayIndex, weekdayNames } from './dates';
 
 /** Generic numeric helpers, independent of what is being tracked. */
 
@@ -125,8 +125,9 @@ export function windowChange(values, today = todayISO(), days = 30) {
 /** Average value per weekday — the simplest honest "pattern" in a log. */
 export function byWeekday(rows) {
   const buckets = Array.from({ length: 7 }, () => []);
-  rows.forEach((r) => { if (r.value != null) buckets[(new Date(r.date).getDay() + 6) % 7].push(r.value); });
-  return buckets.map((b, i) => ({ day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i], value: b.length ? round(avg(b)) : null, n: b.length }));
+  const names = weekdayNames();
+  rows.forEach((r) => { if (r.value != null) buckets[weekdayIndex(r.date)].push(r.value); });
+  return buckets.map((b, i) => ({ day: names[i], value: b.length ? round(avg(b)) : null, n: b.length }));
 }
 
 export { weekStart };

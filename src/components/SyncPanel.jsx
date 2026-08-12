@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from './Icon';
 import { Card, Field, TextInput } from './ui';
-import { signIn, signOut, signUp } from '../lib/cloud';
+import { configProblem, diagnose, signIn, signOut, signUp } from '../lib/cloud';
 import { useStore } from '../lib/store';
 
 /**
@@ -16,12 +16,30 @@ export default function SyncPanel() {
 
   if (!cloudConfigured) {
     return (
-      <Card title="This device only" sub="Sync is not configured on this copy of the app">
+      <Card title="This device only" sub="Sync is not switched on for this copy of the app">
+        <p className="small status--warning" style={{ margin: 0 }}>▼ {configProblem}</p>
+
         <p className="small muted" style={{ margin: 0 }}>
-          Everything lives in this browser's storage. Nothing is uploaded, and no account exists.
-          To use the same logs on a phone and a computer, add your Supabase keys and redeploy —
-          the README has the five-minute version.
+          Everything lives in this browser's storage. Nothing is uploaded and no account exists —
+          which is a perfectly good way to use the app, just not on two devices at once.
         </p>
+
+        <div>
+          <p className="small" style={{ fontWeight: 560, marginBottom: 6 }}>To switch it on</p>
+          <ol className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+            <li>Create a free project at supabase.com</li>
+            <li>Run <code>supabase-setup.sql</code> in its SQL editor</li>
+            <li>
+              Put the project URL and <strong>anon public</strong> key into a <code>.env</code> file
+              (locally) or your host's environment variables
+            </li>
+            <li><strong>Rebuild or redeploy</strong> — these are read at build time, so changing them alone does nothing</li>
+          </ol>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            The full walkthrough is in <strong>SETUP.md</strong>.
+          </p>
+        </div>
+
         <p className="small muted" style={{ margin: 0 }}>
           Until then, <strong>Export everything</strong> below moves your data between devices by hand.
         </p>
@@ -138,6 +156,34 @@ function SignedOut() {
           </button>
         </div>
       </form>
+
+      <ConnectionCheck />
     </Card>
+  );
+}
+
+/** When sign-in misbehaves, the useful question is which part is broken. */
+function ConnectionCheck() {
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    setBusy(true);
+    setResult(await diagnose());
+    setBusy(false);
+  };
+
+  return (
+    <div className="row" style={{ borderTop: '1px solid var(--border)', paddingTop: 12, marginTop: 2 }}>
+      <button type="button" className="btn btn--sm" onClick={run} disabled={busy}>
+        <Icon name="refresh" size={14} /> {busy ? 'Checking…' : 'Test the connection'}
+      </button>
+      {result && (
+        <span className={`small status--${result.ok ? 'good' : 'critical'}`}>
+          {result.ok ? '●' : '■'} {result.step}: {result.detail}
+        </span>
+      )}
+      {!result && <span className="small muted">Checks the project, the table and the security policies.</span>}
+    </div>
   );
 }

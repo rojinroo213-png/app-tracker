@@ -5,7 +5,7 @@ import { buildDemo } from '../data/demo';
 import { cloudConfigured, deviceName, onAuthChange, pull, push, supabase } from './cloud';
 import { describeMerge, live, mergeStates } from './merge';
 import { setCurrency } from './format';
-import { todayISO } from './dates';
+import { setWeekStart, todayISO } from './dates';
 import { blankValues, periodKey } from './trackers';
 
 const KEY = 'life-dashboard:v3';
@@ -21,6 +21,12 @@ export const emptyState = (today = todayISO()) => ({
   profile: {
     name: '', dob: '', gender: '', location: '', units: 'metric', currency: '€',
     languages: [], height: '', employment: '', relationship: '', living: '', onboarded: false,
+    // Preferences
+    themeMode: 'system',     // system | light | dark
+    weekStartsOn: 1,         // 0 = Sunday, 1 = Monday
+    openView: 'today',       // which view the app opens on
+    showNotDue: false,       // show trackers that aren't due on Today by default
+    confirmDeletes: true,
   },
   profileUpdatedAt: now(),
   areas: {},
@@ -102,7 +108,9 @@ export function StoreProvider({ children }) {
     user: null, lastSyncedAt: null, message: null, pending: false,
   });
 
+  // Preferences the pure helper modules read, applied before anything renders.
   setCurrency(state.profile?.currency);
+  setWeekStart(state.profile?.weekStartsOn ?? 1);
 
   // The pusher needs the newest state without re-subscribing on every keystroke.
   const latest = useRef(state);
@@ -237,6 +245,23 @@ export function StoreProvider({ children }) {
     mutate((s) => ({ ...s, entries: s.entries.map((e) => (e.id === id ? patchRecord(e, { deletedAt: now() }) : e)) }));
   }, []);
 
+  /**
+   * Undo a whole day. Logging the wrong date, or a day entered twice, is common
+   * enough that removing it one entry at a time is its own small punishment.
+   */
+  const clearDay = useCallback((date) => {
+    mutate((s) => ({
+      ...s,
+      entries: s.entries.map((e) => (e.date === date && !e.deletedAt ? patchRecord(e, { deletedAt: now() }) : e)),
+    }));
+  }, []);
+
+  /** How much a `clearDay` would remove — so the confirmation can be specific. */
+  const countForDay = useCallback(
+    (date) => latest.current.entries.filter((e) => e.date === date && !e.deletedAt).length,
+    [],
+  );
+
   /* --------------------------------------------------------------- goals */
 
   const addGoal = useCallback((goal) => {
@@ -287,6 +312,23 @@ export function StoreProvider({ children }) {
 
   const loadDemo = useCallback(() => mutate(() => ({ ...buildDemo(today), profileUpdatedAt: now() })), [today]);
   const resetAll = useCallback(() => mutate(() => emptyState(today)), [today]);
+
+  /**
+   * Leave the sample year behind. Keeps the preferences that are genuinely yours
+   * (theme, units, currency, week start) and throws away the invented life.
+   */
+  const startFresh = useCallback(() => {
+    mutate((s) => {
+      const blank = emptyState(today);
+      const { themeMode, weekStartsOn, openView, showNotDue, units, currency } = s.profile;
+      return { ...blank, profile: { ...blank.profile, themeMode, weekStartsOn, openView, showNotDue, units, currency } };
+    });
+  }, [today]);
+
+  /** Re-run onboarding without touching anything already logged. */
+  const rerunSetup = useCallback(() => {
+    mutate((s) => ({ ...s, profile: { ...s.profile, onboarded: false }, profileUpdatedAt: now() }));
+  }, []);
   const clearEntries = useCallback(() => {
     mutate((s) => ({ ...s, entries: s.entries.map((e) => (e.deletedAt ? e : patchRecord(e, { deletedAt: now() }))) }));
   }, []);
@@ -382,16 +424,16 @@ export function StoreProvider({ children }) {
       trackerById: Object.fromEntries(trackers.map((t) => [t.id, t])),
       setProfile, activateArea, deactivateArea,
       addTracker, addTrackersFromTemplates, updateTracker, deleteTracker,
-      logEntry, logNothing, clearPeriod, deleteEntry,
+      logEntry, logNothing, clearPeriod, clearDay, countForDay, deleteEntry,
       addGoal, updateGoal, deleteGoal,
-      completeOnboarding, loadDemo, resetAll, clearEntries, importState,
+      completeOnboarding, loadDemo, resetAll, startFresh, rerunSetup, clearEntries, importState,
       blankFor: (tracker) => blankValues(tracker),
       sync, syncNow, cloudConfigured,
     }),
     [state, trackers, entries, goals, liveTrackers, activeAreas, today, setProfile, activateArea,
       deactivateArea, addTracker, addTrackersFromTemplates, updateTracker, deleteTracker, logEntry,
-      logNothing, clearPeriod, deleteEntry, addGoal, updateGoal, deleteGoal, completeOnboarding,
-      loadDemo, resetAll, clearEntries, importState, sync, syncNow],
+      logNothing, clearPeriod, clearDay, countForDay, deleteEntry, addGoal, updateGoal, deleteGoal,
+      completeOnboarding, loadDemo, resetAll, startFresh, rerunSetup, clearEntries, importState, sync, syncNow],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AreaArt from '../components/AreaArt';
 import Icon from '../components/Icon';
 import { Card, Empty, Modal, Select } from '../components/ui';
 import { AREAS } from '../data/areas';
@@ -36,7 +37,7 @@ export default function Explore() {
           <div className="grid">
             {active.map((a) => (
               <button key={a.id} className="area-card col-4" onClick={() => go({ view: 'area', areaId: a.id })}>
-                <span className="area-card__icon" style={{ color: colors[a.id] }}><Icon name={a.icon} size={18} /></span>
+                <AreaArt areaId={a.id} color={colors[a.id]} size={42} />
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ fontWeight: 590, fontSize: 14 }}>{a.name}</span>
@@ -58,7 +59,7 @@ export default function Explore() {
       <div className="grid">
         {inactive.map((a) => (
           <button key={a.id} className="area-card area-card--off col-4" onClick={() => setAdding(a)}>
-            <span className="area-card__icon"><Icon name={a.icon} size={18} /></span>
+            <AreaArt areaId={a.id} color="var(--text-muted)" size={42} />
             <span style={{ minWidth: 0, flex: 1 }}>
               <span style={{ fontWeight: 570, fontSize: 14 }}>{a.name}</span>
               <span className="small muted" style={{ display: 'block', marginTop: 3 }}>{a.blurb}</span>

@@ -1,4 +1,4 @@
-import { MONTHS, addDays, formatDay, monthIndex, weekStart, weekdayIndex } from './dates';
+import { MONTHS, absoluteDay, addDays, formatDay, monthIndex, weekStart, weekdayIndex } from './dates';
 import { currencySymbol, exact, money } from './format';
 
 /**
@@ -49,7 +49,8 @@ function inDueWindow(frequency, date, tracker) {
   switch (frequency) {
     case 'daily':
     case 'manyPerDay': return true;
-    case 'custom': return (tracker.daysOfWeek ?? []).includes(weekdayIndex(date));
+    // Stored as calendar day numbers, so this is unaffected by the week-start setting.
+    case 'custom': return (tracker.daysOfWeek ?? []).includes(absoluteDay(date));
     case 'weekly': return weekdayIndex(date) >= 4; // Friday onward
     case 'monthly': return dom >= 25;
     case 'quarterly': return (monthIndex(date) + 1) % 3 === 0 && dom >= 25;

@@ -1,3 +1,4 @@
+import DemoBanner from './components/DemoBanner';
 import Icon from './components/Icon';
 import { AREA_BY_ID } from './data/areas';
 import { formatDay } from './lib/dates';
@@ -147,6 +148,7 @@ export default function App() {
         </header>
 
         <main className="content">
+          <DemoBanner />
           <Current />
         </main>
       </div>

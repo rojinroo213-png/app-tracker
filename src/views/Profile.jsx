@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import Icon from '../components/Icon';
 import SyncPanel from '../components/SyncPanel';
-import { Card, DateInput, Empty, Field, NumberInput, Select, StatTile, TextInput } from '../components/ui';
+import { Card, DateInput, Empty, Field, Modal, NumberInput, Select, StatTile, TextInput } from '../components/ui';
 import { AREAS, AREA_BY_ID } from '../data/areas';
 import { FREQUENCIES, KINDS, PURPOSES, TEMPLATES } from '../data/taxonomy';
 import { formatDay } from '../lib/dates';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
+import { useTheme } from '../lib/theme';
 import { entriesFor } from '../lib/trackers';
 import { CustomTrackerDialog } from './Explore';
 
@@ -153,6 +154,152 @@ function MyProfile() {
           Change one whenever it changes.
         </p>
       </Card>
+
+      <Appearance />
+      <Preferences />
+      <SetupControls />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------- appearance */
+
+function Appearance() {
+  const { mode, setMode, theme } = useTheme();
+  return (
+    <Card title="Appearance" sub="How the app looks on this device">
+      <div>
+        <p className="field__label" style={{ marginBottom: 6 }}>Theme</p>
+        <div className="pill-row">
+          {[['system', 'Follow device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, label]) => (
+            <button key={v} className="pill" aria-pressed={mode === v} onClick={() => setMode(v)}>{label}</button>
+          ))}
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>
+          {mode === 'system'
+            ? `Following your device, which is currently ${theme}. Changes with your system setting, including at sunset if you use that.`
+            : `Fixed to ${mode}, whatever your device does.`}
+        </p>
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        Theme is per device — your phone can be dark while your computer is light.
+      </p>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------ preferences */
+
+function Preferences() {
+  const store = useStore();
+  const p = store.profile;
+  const set = (k, v) => store.setProfile({ [k]: v });
+
+  return (
+    <Card title="Preferences" sub="How the app behaves">
+      <div>
+        <p className="field__label" style={{ marginBottom: 6 }}>Weeks start on</p>
+        <div className="pill-row">
+          {[[1, 'Monday'], [0, 'Sunday']].map(([v, label]) => (
+            <button key={v} className="pill" aria-pressed={(p.weekStartsOn ?? 1) === v} onClick={() => set('weekStartsOn', v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>
+          Changes every weekly total, the weekly review, and the day-of-week charts. Nothing you logged moves —
+          only how the days are grouped.
+        </p>
+      </div>
+
+      <div>
+        <p className="field__label" style={{ marginBottom: 6 }}>Open the app on</p>
+        <div className="pill-row">
+          {[['today', 'Today'], ['overview', 'Explore'], ['goals', 'Goals'], ['insights', 'Insights']].map(([v, label]) => (
+            <button key={v} className="pill" aria-pressed={(p.openView ?? 'today') === (v === 'overview' ? 'explore' : v)}
+              onClick={() => set('openView', v === 'overview' ? 'explore' : v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>Takes effect next time the app starts.</p>
+      </div>
+
+      <label className="switch">
+        <input type="checkbox" checked={Boolean(p.showNotDue)} onChange={(e) => set('showNotDue', e.target.checked)} />
+        <span className="switch__track" />
+        <span className="small">Show trackers that aren't due on Today</span>
+      </label>
+      <p className="small muted" style={{ margin: 0 }}>
+        Off by default so the daily page stays short. Turn it on if you would rather see everything at once.
+      </p>
+    </Card>
+  );
+}
+
+/* ----------------------------------------------------------------- setup */
+
+function SetupControls() {
+  const store = useStore();
+  const [confirm, setConfirm] = useState(null);
+
+  const actions = [
+    {
+      id: 'rerun',
+      label: 'Run setup again',
+      icon: 'refresh',
+      blurb: 'Walk through onboarding again to pick different areas and trackers. Nothing you have logged is touched.',
+      body: 'You will go back through the setup questions. Your existing trackers, entries and goals stay exactly as they are — anything you choose is added alongside them.',
+      run: store.rerunSetup,
+      danger: false,
+    },
+    {
+      id: 'fresh',
+      label: 'Start a fresh record',
+      icon: 'trash',
+      blurb: 'Clear everything and set up from scratch, keeping your theme, units and currency.',
+      body: 'This deletes every tracker, entry and goal, then takes you back to setup. Your appearance and preference settings are kept. Export first if you might want any of it back.',
+      run: store.startFresh,
+      danger: true,
+    },
+  ];
+
+  return (
+    <>
+      <Card title="Setup" sub="Change your mind about what you are tracking">
+        <div>
+          {actions.map((a) => (
+            <div className="tracker-row" key={a.id}>
+              <Icon name={a.icon} size={16} />
+              <div className="tracker-row__main">
+                <p className="tracker-row__name">{a.label}</p>
+                <p className="tracker-row__meta">{a.blurb}</p>
+              </div>
+              <button className={`btn btn--sm${a.danger ? ' btn--danger' : ''}`} onClick={() => setConfirm(a)}>
+                {a.danger ? 'Clear' : 'Run'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {confirm && (
+        <Modal
+          title={confirm.label}
+          onClose={() => setConfirm(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setConfirm(null)}>Cancel</button>
+              <button className={`btn ${confirm.danger ? 'btn--danger' : 'btn--primary'}`}
+                onClick={() => { confirm.run(); setConfirm(null); }}>
+                {confirm.label}
+              </button>
+            </>
+          }
+        >
+          <p className="small" style={{ margin: 0 }}>{confirm.body}</p>
+        </Modal>
+      )}
     </>
   );
 }

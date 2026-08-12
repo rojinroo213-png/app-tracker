@@ -1,4 +1,4 @@
-import { MONTHS, addDays, formatDay, weekStart } from '../lib/dates';
+import { MONTHS, addDays, formatDay, weekStart, weekdayNames } from '../lib/dates';
 import { useTheme } from '../lib/theme';
 
 /**
@@ -36,7 +36,7 @@ export default function YearHeatmap({ totals, year, today, weekdayLabels = true 
       <div className="heatmap">
         {weekdayLabels && (
           <div className="heatmap__days" aria-hidden="true">
-            {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => (
+            {weekdayNames().map((d, i) => (i % 2 === 0 ? d : '')).map((d, i) => (
               <span key={i} style={{ height: 11, lineHeight: '11px' }}>{d}</span>
             ))}
           </div>

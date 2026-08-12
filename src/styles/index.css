@@ -656,6 +656,181 @@ button { font: inherit; color: inherit; }
 
 /* ------------------------------------------------------------------ misc */
 
+/* -------------------------------------------------- area illustrations */
+
+.area-art {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  line-height: 0;
+}
+
+/* --------------------------------------------- collapsible area cards */
+
+.fold { padding: 0; overflow: hidden; }
+
+.fold__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 15px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  min-width: 0;
+}
+
+.fold__head:hover { background: var(--surface-2); }
+
+.fold__title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.fold__meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.fold__main { min-width: 0; flex: 1; }
+
+.fold__chev {
+  color: var(--text-muted);
+  transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1);
+  flex: none;
+}
+.fold__head[aria-expanded='true'] .fold__chev { transform: rotate(90deg); }
+
+.fold__body { padding: 0 15px 12px; }
+.fold__body > div:first-child .tracker-row:first-child { border-top: 1px solid var(--border); }
+
+/* A glance at what's left, without opening anything. */
+.fold__pips { display: flex; gap: 3px; flex: none; }
+.fold__pip { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
+.fold__pip--logged { background: var(--status-good); }
+.fold__pip--due { background: var(--series-1); }
+.fold__pip--optional { background: var(--text-muted); opacity: 0.45; }
+
+.fold__count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.fold__badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--series-1) 16%, transparent);
+  color: var(--series-1);
+  flex: none;
+}
+
+:root[data-theme='light'] .fold__badge { color: var(--seq-600); }
+
+@media (max-width: 560px) {
+  .fold__head { padding: 12px; gap: 10px; }
+  .fold__body { padding: 0 12px 10px; }
+  .fold__count { display: none; }
+}
+
+/* ------------------------------------------------------------- calendar */
+
+.cal { display: flex; flex-direction: column; gap: 12px; }
+
+.cal__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cal__month { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+
+.cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal__grid--head { gap: 4px; margin-bottom: -4px; }
+
+.cal__dow {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cal__day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 0 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  min-height: 44px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.cal__day:hover:not(:disabled) { background: var(--surface-2); }
+.cal__day.is-outside { opacity: 0.32; }
+.cal__day.is-future { opacity: 0.25; cursor: default; }
+.cal__day.is-selected { border-color: var(--series-1); background: var(--surface-2); }
+.cal__day.is-today .cal__num { box-shadow: 0 0 0 2px var(--series-1); }
+
+.cal__num {
+  display: grid;
+  place-items: center;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-3);
+  color: var(--text-secondary);
+}
+
+.cal__gap { width: 5px; height: 5px; border-radius: 50%; background: var(--status-warning); flex: none; }
+
+.cal__swatch {
+  width: 12px; height: 12px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  display: inline-block;
+}
+
+.cal__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 11.5px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* The date in the day bar opens the calendar, so it must read as a control. */
+.daybar__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.daybar__date:hover { border-color: var(--border-strong); }
+
+/* Sample-data notice — present but not shouting, and always actionable. */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in oklab, var(--status-warning) 40%, var(--border));
+  background: color-mix(in oklab, var(--status-warning) 9%, var(--surface-1));
+  font-size: 13px;
+}
+
+.banner__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-warning); flex: none; }
+.banner__text { flex: 1; min-width: 200px; }
+
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .chip {

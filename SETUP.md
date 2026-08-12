@@ -120,12 +120,20 @@ built copy (`npm run preview`).
 
 ## If something goes wrong
 
-**"Sync is not configured"** — the two env vars didn't reach the build. On Vercel or
-Netlify, add them in the project settings and **redeploy**; changing them does not
-rebuild automatically.
+**Start here:** Profile → Sync & data → **Test the connection**. It checks the keys,
+the project and the table separately and tells you which one is wrong.
 
-**Sign-in says the email isn't confirmed** — either click the link in the email, or
-turn off "Confirm email" as described in step 1.
+**"Sync is not switched on"** — the two env vars didn't reach the build. On Vercel or
+Netlify, add them in project settings and **redeploy**; changing them does not
+rebuild automatically. Locally, they must be in a `.env` file and you must restart
+`npm run dev`.
+
+**Sign-in fails and you're sure the password is right** — the account probably exists
+but is unconfirmed. Either click the link in the email, or turn off "Confirm email"
+as described in step 1. The app now sends confirmation links back to wherever it is
+running, so they work from your phone too.
+
+**"The database table is missing"** — you skipped step 1.3. Run `supabase-setup.sql`.
 
 **The phone shows an old version** — the app updates itself on next launch. To force
 it: close the app fully (swipe it away) and reopen.

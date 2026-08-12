@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import AreaArt from '../components/AreaArt';
+import DayPicker from '../components/DayPicker';
 import Icon from '../components/Icon';
 import { OTHER, TrackerForm, otherKey } from '../components/TrackerFields';
 import { Card, Empty, Modal, StatusBadge } from '../components/ui';
 import { AREA_BY_ID } from '../data/areas';
 import { FREQUENCIES, allowsMultiple } from '../data/taxonomy';
 import { addDays, formatDay, todayISO } from '../lib/dates';
+import { dailyTotals } from '../lib/stats';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
 import { useAreaColors } from '../lib/theme';
@@ -27,7 +30,11 @@ export default function Today() {
   const [date, setDate] = useState(todayISO);
   const [editing, setEditing] = useState(null); // { tracker, entry }
   const [quickOpen, setQuickOpen] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [picking, setPicking] = useState(false);
+  /** Explicit open/closed choices; anything absent falls back to the rule below. */
+  const [folds, setFolds] = useState({});
+  const [showAll, setShowAll] = useState(store.profile.showNotDue ?? false);
 
   const isToday = date === store.today;
 
@@ -64,7 +71,60 @@ export default function Today() {
     [store.entries, date, store.trackerById],
   );
 
+  const loggedToday = dayEntries.length;
   const greeting = `${timeGreeting()}${store.profile.name ? `, ${store.profile.name}` : ''}.`;
+
+  /**
+   * Open when there is still something to log there, closed when there isn't —
+   * so the page shortens as you work through it rather than staying a wall.
+   * An explicit tap always wins, and those choices reset when the day changes.
+   */
+  const isOpen = useCallback(
+    (areaId, list) => folds[areaId] ?? list.some((r) => r.status === 'due'),
+    [folds],
+  );
+
+  useEffect(() => { setFolds({}); }, [date]);
+
+  /* ---- back-filling: where the record is thin ---- */
+
+  const density = useMemo(() => dailyTotals(store.entries), [store.entries]);
+
+  /**
+   * What a past day is missing.
+   *
+   * A tracker only counts from the day it was created, or every day before you
+   * started would be reported as a day you failed to track. And a day is only
+   * flagged when the gap is *substantial* — nothing at all, or half of what you
+   * planned. With seven daily trackers almost every day misses something, and a
+   * list of thirteen near-complete days is noise rather than a nudge.
+   */
+  const gapFor = useCallback((day) => {
+    if (day > store.today) return { planned: 0, missing: 0, substantial: false };
+    const relevant = store.liveTrackers.filter((t) => t.required && (!t.createdAt || day >= t.createdAt));
+    const missing = relevant.filter((t) => trackerStatus(t, store.entries, day) === 'due').length;
+    const logged = density[day] ?? 0;
+    return {
+      planned: relevant.length,
+      missing,
+      logged,
+      substantial: missing > 0 && (logged === 0 || missing / Math.max(1, relevant.length) >= 0.5),
+    };
+  }, [store.liveTrackers, store.entries, store.today, density]);
+
+  /** Only the substantial gaps get a mark on the calendar. */
+  const missedFor = useCallback((day) => (gapFor(day).substantial ? gapFor(day).missing : 0), [gapFor]);
+
+  /** The last fortnight's real gaps, emptiest first. */
+  const gaps = useMemo(() => {
+    const out = [];
+    for (let i = 1; i <= 14; i += 1) {
+      const day = addDays(store.today, -i);
+      const g = gapFor(day);
+      if (g.substantial) out.push({ day, ...g });
+    }
+    return out.sort((a, b) => a.logged - b.logged);
+  }, [store.today, gapFor]);
 
   if (!store.liveTrackers.length) {
     return (
@@ -92,6 +152,10 @@ export default function Today() {
           <button className="btn btn--sm" onClick={() => setDate((d) => addDays(d, -1))} aria-label="Previous day">
             <Icon name="chevron" size={14} style={{ transform: 'rotate(180deg)' }} />
           </button>
+          <button className="daybar__date" onClick={() => setPicking(true)} aria-label="Choose a day from the calendar">
+            <Icon name="calendar" size={15} />
+            {formatDay(date)}
+          </button>
           <button className="btn btn--sm" onClick={() => setDate((d) => (d < store.today ? addDays(d, 1) : d))} disabled={isToday} aria-label="Next day">
             <Icon name="chevron" size={14} />
           </button>
@@ -103,69 +167,120 @@ export default function Today() {
           <span className="chip">
             {planned.length ? `${plannedDone} of ${planned.length} planned entries logged` : 'Nothing planned today'}
           </span>
+          {loggedToday > 0 && (
+            <button className="btn btn--danger" onClick={() => setClearing(true)} title="Remove everything logged on this day">
+              <Icon name="trash" size={14} /> Clear this day
+            </button>
+          )}
           <button className="btn btn--primary" onClick={() => setQuickOpen(true)}>
             <Icon name="plus" size={15} /> Add anything
           </button>
         </div>
       </Card>
 
-      {planned.length > 0 && plannedDone < planned.length && (
+      {clearing && (
+        <Modal
+          title={`Clear ${isToday ? 'today' : formatDay(date, true)}?`}
+          onClose={() => setClearing(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setClearing(false)}>Keep it</button>
+              <button
+                className="btn btn--danger"
+                onClick={() => { store.clearDay(date); setClearing(false); }}
+              >
+                <Icon name="trash" size={15} /> Remove {loggedToday} {loggedToday === 1 ? 'entry' : 'entries'}
+              </button>
+            </>
+          }
+        >
+          <p className="small" style={{ margin: 0 }}>
+            This removes everything logged on {formatDay(date, true)} — {loggedToday}{' '}
+            {loggedToday === 1 ? 'entry' : 'entries'} across{' '}
+            {new Set(dayEntries.map((d) => d.tracker.areaId)).size} area
+            {new Set(dayEntries.map((d) => d.tracker.areaId)).size === 1 ? '' : 's'}.
+          </p>
+          <ul className="small muted" style={{ margin: '10px 0 0', paddingLeft: 18 }}>
+            {dayEntries.slice(0, 6).map(({ entry, tracker }) => (
+              <li key={entry.id}>{tracker.name} — {summarise(tracker, entry)}</li>
+            ))}
+            {dayEntries.length > 6 && <li>and {dayEntries.length - 6} more</li>}
+          </ul>
+          <p className="small muted" style={{ marginTop: 10 }}>
+            Other days are untouched. If you only got one thing wrong, editing that single entry is
+            usually the smaller fix.
+          </p>
+        </Modal>
+      )}
+
+      {planned.length > 0 && plannedDone < planned.length && isToday && (
         <p className="small muted" style={{ margin: '-8px 0 0' }}>
           Skipping a day is not a failure — a gap in the record is just a gap in the record.
         </p>
       )}
 
-      <div className="grid">
-        {byArea.map(([areaId, list]) => {
-          const area = AREA_BY_ID[areaId];
-          return (
-            <Card
-              key={areaId}
-              className="col-6"
-              title={area?.name ?? areaId}
-              tools={
-                <button className="btn btn--ghost btn--sm" onClick={() => go({ view: 'area', areaId })} aria-label={`Open ${area?.name}`}>
-                  <Icon name="arrow" size={14} />
+      {/* Forgotten days are offered rather than hunted for. Only shown while looking
+          at today, so it doesn't nag you while you are already back-filling. */}
+      {isToday && gaps.length > 0 && (
+        <Card
+          title="Days worth filling in"
+          sub={`${gaps.length} of the last 14 days ${gaps.length === 1 ? 'is' : 'are'} largely empty`}
+          tools={<button className="btn btn--sm" onClick={() => setPicking(true)}><Icon name="calendar" size={14} /> Open calendar</button>}
+        >
+          <div>
+            {gaps.slice(0, 5).map(({ day, missing, logged, planned }) => (
+              <div className="tracker-row" key={day}>
+                <span className="cal__gap" />
+                <button className="tracker-row__main link-plain" onClick={() => setDate(day)}>
+                  <span className="tracker-row__name">{formatDay(day, true)}</span>
+                  <span className="tracker-row__meta">
+                    {logged ? `${logged} logged · ` : 'Nothing logged · '}
+                    {missing} of {planned} planned missing
+                  </span>
                 </button>
-              }
-            >
-              <div>
-                {list.map(({ tracker, status, entries }) => (
-                  <div className="tracker-row" key={tracker.id}>
-                    <span className={`dot-status dot-status--${status}`} title={STATUS_TEXT[status]} />
-                    <button
-                      className="tracker-row__main"
-                      style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left' }}
-                      onClick={() => go({ view: 'tracker', trackerId: tracker.id })}
-                    >
-                      <span className="tracker-row__name">{tracker.name}</span>
-                      <span className="tracker-row__meta">
-                        {status === 'logged'
-                          ? entries.map((e) => summarise(tracker, e)).join(' + ')
-                          : `${STATUS_TEXT[status]} · ${FREQUENCIES[tracker.frequency].label.toLowerCase()}`}
-                      </span>
-                    </button>
-                    <div className="tracker-row__actions">
-                      <button
-                        className={`btn btn--sm${status === 'logged' ? '' : ' btn--primary'}`}
-                        onClick={() => setEditing({ tracker, entry: allowsMultiple(tracker.frequency) ? null : entries[0] ?? null })}
-                      >
-                        {status === 'logged' ? (allowsMultiple(tracker.frequency) ? 'Add' : 'Edit') : 'Log'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {!list.length && <Empty>Nothing due here today.</Empty>}
+                <button className="btn btn--sm" onClick={() => setDate(day)}>Fill in</button>
               </div>
-            </Card>
-          );
-        })}
-      </div>
+            ))}
+          </div>
+          {gaps.length > 5 && (
+            <p className="small muted" style={{ margin: 0 }}>
+              and {gaps.length - 5} more — the calendar shows the whole picture.
+            </p>
+          )}
+          <p className="small muted" style={{ margin: 0 }}>
+            Only days that are mostly empty appear here — missing one thing out of seven is not worth
+            chasing. Filling a day in later is worth doing while you still remember it; leaving it blank
+            is also a perfectly honest record.
+          </p>
+        </Card>
+      )}
 
       <div className="row">
-        <button className="btn" onClick={() => setShowAll((s) => !s)}>
-          {showAll ? 'Hide what is not due' : `Show everything (${rows.filter((r) => r.status === 'notDue').length} not due today)`}
+        <button className="btn btn--sm" onClick={() => setFolds(Object.fromEntries(byArea.map(([id]) => [id, true])))}>
+          Expand all
         </button>
+        <button className="btn btn--sm" onClick={() => setFolds(Object.fromEntries(byArea.map(([id]) => [id, false])))}>
+          Collapse all
+        </button>
+        <button className="btn btn--sm" style={{ marginLeft: 'auto' }} onClick={() => setShowAll((s) => !s)}>
+          {showAll ? 'Hide what is not due' : `Show everything (${rows.filter((r) => r.status === 'notDue').length} not due)`}
+        </button>
+      </div>
+
+      <div className="grid">
+        {byArea.map(([areaId, list]) => (
+          <AreaFold
+            key={areaId}
+            areaId={areaId}
+            list={list}
+            color={colors[areaId]}
+            open={isOpen(areaId, list)}
+            onToggle={() => setFolds((f) => ({ ...f, [areaId]: !isOpen(areaId, list) }))}
+            onOpenArea={() => go({ view: 'area', areaId })}
+            onOpenTracker={(id) => go({ view: 'tracker', trackerId: id })}
+            onLog={(tracker, entries) => setEditing({ tracker, entry: allowsMultiple(tracker.frequency) ? null : entries[0] ?? null })}
+          />
+        ))}
       </div>
 
       <div className="grid">
@@ -203,6 +318,16 @@ export default function Today() {
         />
       )}
       {quickOpen && <QuickAdd date={date} onClose={() => setQuickOpen(false)} />}
+      {picking && (
+        <DayPicker
+          value={date}
+          today={store.today}
+          density={density}
+          missedFor={missedFor}
+          onPick={setDate}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </>
   );
 }
@@ -214,6 +339,78 @@ const STATUS_TEXT = {
   optional: 'Optional',
   notDue: 'Not due today',
 };
+
+/**
+ * One life area, folded shut once there is nothing left to do in it.
+ *
+ * Seven areas fully expanded is a wall of rows, and most of them are usually
+ * finished. Closed is therefore the resting state for a done area — but the header
+ * still has to answer "is there anything for me here?", so it carries a pip per
+ * tracker and a count. You should never have to open a card to find out it was empty.
+ */
+function AreaFold({ areaId, list, color, open, onToggle, onOpenArea, onOpenTracker, onLog }) {
+  const area = AREA_BY_ID[areaId];
+  const outstanding = list.filter((r) => r.status === 'due').length;
+  const done = list.filter((r) => r.status === 'logged').length;
+
+  return (
+    <section className="card fold col-6">
+      <button className="fold__head" onClick={onToggle} aria-expanded={open}>
+        <AreaArt areaId={areaId} color={color} size={36} />
+        <span className="fold__main">
+          <span className="fold__title">{area?.name ?? areaId}</span>
+          <span className="fold__meta">
+            {outstanding > 0
+              ? `${outstanding} still to log`
+              : done === list.length ? 'All done' : `${done} of ${list.length} logged`}
+          </span>
+        </span>
+
+        {outstanding > 0 && <span className="fold__badge">{outstanding}</span>}
+        <span className="fold__pips" aria-hidden="true">
+          {list.slice(0, 6).map((r) => (
+            <span key={r.tracker.id} className={`fold__pip fold__pip--${r.status}`} />
+          ))}
+        </span>
+        <span className="fold__count">{done}/{list.length}</span>
+        <Icon name="chevron" size={15} className="fold__chev" />
+      </button>
+
+      {open && (
+        <div className="fold__body">
+          <div>
+            {list.map(({ tracker, status, entries }) => (
+              <div className="tracker-row" key={tracker.id}>
+                <span className={`dot-status dot-status--${status}`} title={STATUS_TEXT[status]} />
+                <button className="tracker-row__main link-plain" onClick={() => onOpenTracker(tracker.id)}>
+                  <span className="tracker-row__name">{tracker.name}</span>
+                  <span className="tracker-row__meta">
+                    {status === 'logged'
+                      ? entries.map((e) => summarise(tracker, e)).join(' + ')
+                      : `${STATUS_TEXT[status]} · ${FREQUENCIES[tracker.frequency].label.toLowerCase()}`}
+                  </span>
+                </button>
+                <div className="tracker-row__actions">
+                  <button
+                    className={`btn btn--sm${status === 'logged' ? '' : ' btn--primary'}`}
+                    onClick={() => onLog(tracker, entries)}
+                  >
+                    {status === 'logged' ? (allowsMultiple(tracker.frequency) ? 'Add' : 'Edit') : 'Log'}
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!list.length && <Empty>Nothing due here today.</Empty>}
+          </div>
+
+          <button className="btn btn--sm" style={{ marginTop: 10 }} onClick={onOpenArea}>
+            <Icon name="arrow" size={14} /> Open {area?.name}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
 
 const timeGreeting = () => {
   const h = new Date().getHours();

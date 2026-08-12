@@ -10,7 +10,7 @@ import { Card, Empty, GoalMeter, Modal, NumberInput, Select, StatTile, TextInput
 import { AREA_BY_ID } from '../data/areas';
 import { FREQUENCIES, KINDS, PURPOSES } from '../data/taxonomy';
 import { GOAL_TYPES, draftGoal, evaluateGoal } from '../lib/goals';
-import { addDays, formatDay } from '../lib/dates';
+import { absoluteDayAt, addDays, formatDay, weekdayNames } from '../lib/dates';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
 import { useAreaColors } from '../lib/theme';
@@ -351,9 +351,10 @@ function TrackerSettings({ tracker, onClose }) {
   const [draft, setDraft] = useState({ ...tracker });
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   // Functional form, so consecutive taps each see the previous selection.
-  const toggleDay = (i) => setDraft((d) => {
+  const toggleDay = (position) => setDraft((d) => {
+    const day = absoluteDayAt(position);           // store the calendar day, not the column
     const days = d.daysOfWeek ?? [];
-    return { ...d, daysOfWeek: days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort() };
+    return { ...d, daysOfWeek: days.includes(day) ? days.filter((x) => x !== day) : [...days, day].sort() };
   });
 
   const save = () => {
@@ -405,8 +406,8 @@ function TrackerSettings({ tracker, onClose }) {
           <div>
             <p className="field__label" style={{ marginBottom: 6 }}>Which days</p>
             <div className="pill-row">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => (
-                <button key={d} className="pill" aria-pressed={(draft.daysOfWeek ?? []).includes(i)}
+              {weekdayNames().map((d, i) => (
+                <button key={d} className="pill" aria-pressed={(draft.daysOfWeek ?? []).includes(absoluteDayAt(i))}
                   onClick={() => toggleDay(i)}>
                   {d}
                 </button>

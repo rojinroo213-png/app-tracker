@@ -4,7 +4,7 @@ import { TrackerForm } from '../components/TrackerFields';
 import { Card, DateInput, Field, NumberInput, Select, TextInput } from '../components/ui';
 import { AREAS, SUGGESTED_AREAS } from '../data/areas';
 import { FREQUENCIES, PURPOSES, TEMPLATE_BY_ID, templatesForArea } from '../data/taxonomy';
-import { todayISO } from '../lib/dates';
+import { absoluteDayAt, todayISO, weekdayNames } from '../lib/dates';
 import { useStore } from '../lib/store';
 import { blankValues } from '../lib/trackers';
 
@@ -279,9 +279,10 @@ function SchedulePicker({ picked, setPicked }) {
    * closure — otherwise three quick taps all start from the same stale array and
    * only the last one survives.
    */
-  const toggleDay = (id, i) => setPicked((p) => {
+  const toggleDay = (id, position) => setPicked((p) => {
+    const day = absoluteDayAt(position);           // store the calendar day, not the column
     const days = p[id].daysOfWeek ?? [];
-    return { ...p, [id]: { ...p[id], daysOfWeek: days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort() } };
+    return { ...p, [id]: { ...p[id], daysOfWeek: days.includes(day) ? days.filter((x) => x !== day) : [...days, day].sort() } };
   });
 
   const freqOptions = Object.entries(FREQUENCIES)
@@ -342,11 +343,11 @@ function SchedulePicker({ picked, setPicked }) {
                 <div>
                   <p className="field__label" style={{ marginBottom: 6 }}>Which days?</p>
                   <div className="pill-row">
-                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => (
+                    {weekdayNames().map((d, i) => (
                       <button
                         key={d}
                         className="pill"
-                        aria-pressed={(cfg.daysOfWeek ?? []).includes(i)}
+                        aria-pressed={(cfg.daysOfWeek ?? []).includes(absoluteDayAt(i))}
                         onClick={() => toggleDay(id, i)}
                       >
                         {d}

@@ -41,7 +41,8 @@ const DEMO_TRACKERS = [
   ['language', { required: true, purpose: 'goal' }],
   ['bookfinished', {}],
   ['readingtime', { required: false }],
-  ['deepwork', { required: true }],
+  // Weekdays only, so Saturdays don't read as days this person failed to work.
+  ['deepwork', { required: true, frequency: 'custom', frequencyEdited: true, daysOfWeek: [1, 2, 3, 4, 5] }],
   ['worksat', {}],
   ['expense', {}],
   ['income', {}],

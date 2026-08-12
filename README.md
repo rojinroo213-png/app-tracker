@@ -95,8 +95,27 @@ than everything you have ever chosen to track. Four states, not two:
 Completion is stated as **"5 of 8 planned entries logged"** — a count, never "you completed
 62% of your life today". Skipping is explicitly not a failure.
 
+Each area is a **folding card** headed by its own illustration. An area opens when it still
+has something planned in it and stays shut when it doesn't, so the page shortens as you work
+through the day instead of staying a wall of rows. The closed header still answers *is there
+anything for me here?* — a pip per tracker, a count, and a badge for what's outstanding — so
+you never open a card to discover it was empty. **Expand all** / **Collapse all** override it,
+and any tap you make wins until the day changes.
+
 **+ Add anything** reaches any tracker without navigating the hierarchy, and the day's
 timeline shows what actually happened, in order.
+
+### Filling in days you missed
+
+Tap the date to open a **month calendar**. Each day is shaded by how much it holds, so thin
+days are visible rather than remembered, and a dot marks days where something you planned to
+track never got logged. Pick any past day and the whole page — every tracker, every Log
+button — writes to that date. Future days are not selectable.
+
+Above it, **Days worth filling in** lists recent gaps so they are offered rather than hunted
+for. It only shows days that are *largely* empty: with seven daily trackers almost every day
+misses something, and a list of near-complete days would be noise. **Clear this day** in the
+same header removes a whole day if you logged one by mistake.
 
 ---
 

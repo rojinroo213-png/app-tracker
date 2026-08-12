@@ -51,39 +51,67 @@ const readTokens = () => {
   return Object.fromEntries(Object.entries(TOKENS).map(([k, v]) => [k, cs.getPropertyValue(v).trim()]));
 };
 
-const initialTheme = () => {
+const systemTheme = () => (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+/** `mode` is the preference — the resolved `theme` follows the system when asked to. */
+const initialMode = () => {
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
   } catch { /* private mode */ }
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  return 'system';
 };
+
+const resolve = (mode) => (mode === 'system' ? systemTheme() : mode);
 
 export function ThemeProvider({ children }) {
   // The theme is stamped before the first paint, so `colors` is already populated on
   // the first render — charts never draw a frame with undefined series colours.
-  const [theme, setTheme] = useState(() => {
-    const t = initialTheme();
-    document.documentElement.setAttribute('data-theme', t);
-    return t;
+  const [mode, setMode] = useState(() => {
+    const m = initialMode();
+    document.documentElement.setAttribute('data-theme', resolve(m));
+    return m;
   });
+  const [theme, setTheme] = useState(() => resolve(initialMode()));
   const [colors, setColors] = useState(readTokens);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    try { localStorage.setItem(KEY, theme); } catch { /* private mode */ }
+    const applied = resolve(mode);
+    document.documentElement.setAttribute('data-theme', applied);
+    setTheme(applied);
+    try { localStorage.setItem(KEY, mode); } catch { /* private mode */ }
     setColors(readTokens());
-  }, [theme]);
+  }, [mode]);
+
+  // Follow the device when set to system — including a change made while open.
+  useEffect(() => {
+    if (mode !== 'system') return undefined;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = () => {
+      const applied = systemTheme();
+      document.documentElement.setAttribute('data-theme', applied);
+      setTheme(applied);
+      setColors(readTokens());
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [mode]);
 
   const value = useMemo(
-    () => ({ theme, colors, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }),
-    [theme, colors],
+    () => ({
+      theme, mode, colors, setMode,
+      // The header button flips what you can currently see, and in doing so leaves
+      // "follow the system" behind — which is what tapping it plainly means.
+      toggleTheme: () => setMode(theme === 'dark' ? 'light' : 'dark'),
+    }),
+    [theme, mode, colors],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-export const useTheme = () => useContext(ThemeContext) ?? { theme: 'dark', colors: {}, toggleTheme: () => {} };
+export const useTheme = () =>
+  useContext(ThemeContext) ?? { theme: 'dark', mode: 'system', colors: {}, setMode: () => {}, toggleTheme: () => {} };
 
 /** Categorical slot 1-6 → resolved hex. Slots follow the entity, never the row order. */
 export const useSeries = () => {
