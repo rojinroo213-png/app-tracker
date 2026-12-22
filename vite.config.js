@@ -9,13 +9,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'favicon-32.png'],
       manifest: {
-        name: 'Life Dashboard',
-        short_name: 'Life',
-        description: 'Track your life. Understand your patterns. See your progress over time.',
-        theme_color: '#15171d',
-        background_color: '#0d0f13',
+        name: 'Buddy',
+        short_name: 'Buddy',
+        description: 'Plan your day, log what happened, and see how your life is changing.',
+        theme_color: '#f7f8fb',
+        background_color: '#f7f8fb',
         display: 'standalone',
-        orientation: 'portrait-primary',
         start_url: '/',
         scope: '/',
         categories: ['health', 'lifestyle', 'productivity'],
@@ -28,10 +27,12 @@ export default defineConfig({
       workbox: {
         // Everything is precached, so the app opens and works with no connection at
         // all — which matters most on a phone, where you log things on the move.
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,webp,svg,woff2}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // Keep the typeface available offline once it has been fetched.
+        runtimeCaching: [{ urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//, handler: 'StaleWhileRevalidate', options: { cacheName: 'fonts' } }],
       },
       devOptions: { enabled: false },
     }),
@@ -46,7 +47,6 @@ export default defineConfig({
       // than the app, so a code change doesn't invalidate them in anyone's cache.
       output: {
         manualChunks: {
-          recharts: ['recharts'],
           react: ['react', 'react-dom'],
           supabase: ['@supabase/supabase-js'],
         },

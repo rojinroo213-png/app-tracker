@@ -1,46 +1,38 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+/** A tiny router on top of browser history, so the phone's back gesture works. */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-/**
- * A deliberately tiny router.
- *
- * The IA has two dimensions — life structure and time — and the same record is
- * reachable from several places (Today → Weight, Explore → Health → Weight,
- * Goals → weight goal, Insights → weight trend). A route is therefore just
- * `{ view, areaId, trackerId, goalId }`; every view can link to any other without
- * a URL scheme getting in the way.
- */
 const RouteContext = createContext(null);
 
-export function RouterProvider({ children, initial = { view: 'today' } }) {
-  const [route, setRoute] = useState(initial);
-  const [stack, setStack] = useState([]);
-  const current = useRef(initial);
+export function RouterProvider({ children, initial = { view: 'home' } }) {
+  const [current, setCurrent] = useState(() => window.history.state?.route
+    ? window.history.state : { route: initial, depth: 0 });
+  const ref = useRef(current);
+  ref.current = current;
 
-  const go = useCallback((next, { keepScroll = false } = {}) => {
-    const target = typeof next === 'string' ? { view: next } : next;
-    setStack((s) => [...s.slice(-9), current.current]);
-    current.current = target;
-    setRoute(target);
-    if (!keepScroll) window.scrollTo({ top: 0 });
+  useEffect(() => {
+    window.history.replaceState(ref.current, '');
+    const pop = (e) => {
+      if (!e.state?.route) return;
+      setCurrent(e.state);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
   }, []);
 
-  const back = useCallback(() => {
-    setStack((s) => {
-      if (!s.length) return s;
-      const prev = s[s.length - 1];
-      current.current = prev;
-      setRoute(prev);
-      window.scrollTo({ top: 0 });
-      return s.slice(0, -1);
-    });
+  const go = useCallback((view, params, { replace = false } = {}) => {
+    const route = typeof view === 'string' ? { view, ...params } : view;
+    const next = { route, depth: ref.current.depth + (replace ? 0 : 1) };
+    window.history[replace ? 'replaceState' : 'pushState'](next, '');
+    ref.current = next;
+    setCurrent(next);
+    if (!replace) window.scrollTo(0, 0);
   }, []);
 
-  const value = useMemo(() => ({ route, go, back, canGoBack: stack.length > 0 }), [route, go, back, stack.length]);
+  const back = useCallback(() => window.history.back(), []);
+
+  const value = useMemo(() => ({ route: current.route, canGoBack: current.depth > 0, go, back }), [current, go, back]);
   return <RouteContext.Provider value={value}>{children}</RouteContext.Provider>;
 }
 
-export const useRoute = () => {
-  const ctx = useContext(RouteContext);
-  if (!ctx) throw new Error('useRoute must be used inside <RouterProvider>');
-  return ctx;
-};
+export const useRoute = () => useContext(RouteContext);

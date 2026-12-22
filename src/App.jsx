@@ -1,157 +1,117 @@
-import DemoBanner from './components/DemoBanner';
+import { useEffect } from 'react';
 import Icon from './components/Icon';
-import { AREA_BY_ID } from './data/areas';
-import { formatDay } from './lib/dates';
+import Sheets, { MENU } from './components/Sheets';
+import { Logo, Wordmark } from './components/ui';
+import { finishSpotify, readConnections, refreshGoogle, refreshSpotify } from './lib/connect';
+import { useReminders } from './lib/hooks';
+import { useOverlay } from './lib/overlay';
 import { useRoute } from './lib/router';
 import { useStore } from './lib/store';
-import { useTheme } from './lib/theme';
-
-import AreaDetail from './views/AreaDetail';
-import Explore from './views/Explore';
-import GoalsView from './views/GoalsView';
-import Insights from './views/Insights';
-import Onboarding from './views/Onboarding';
+import Calendar from './views/Calendar';
+import Goals, { GoalDetail } from './views/Goals';
+import History from './views/History';
+import Home from './views/Home';
+import Insights, { CategoryInsight } from './views/Insights';
+import Notifications from './views/Notifications';
+import Planning from './views/Planning';
 import Profile from './views/Profile';
-import Today from './views/Today';
-import TrackerDetail from './views/TrackerDetail';
-
-/**
- * Five primary destinations, as the IA calls for. Area and tracker pages are
- * *inside* Explore rather than beside it — they are reached by drilling in, and
- * the nav keeps showing Explore as the current section while you are down there.
- */
-const NAV = [
-  { id: 'today', label: 'Today', icon: 'check' },
-  { id: 'explore', label: 'Explore', icon: 'explore' },
-  { id: 'goals', label: 'Goals', icon: 'target' },
-  { id: 'insights', label: 'Insights', icon: 'insights' },
-  { id: 'profile', label: 'Profile', icon: 'settings' },
-];
+import Projects, { ProjectDetail } from './views/Projects';
+import Settings from './views/Settings';
+import Tasks, { EventDetail, TaskDetail } from './views/Tasks';
+import Welcome from './views/Welcome';
 
 const VIEWS = {
-  today: { Component: Today, title: 'Today', sub: 'Everything relevant to the day you are in' },
-  explore: { Component: Explore, title: 'Explore', sub: 'Your life areas, and everything you could track' },
-  area: { Component: AreaDetail, title: 'Area', sub: '' },
-  tracker: { Component: TrackerDetail, title: 'Tracker', sub: '' },
-  goals: { Component: GoalsView, title: 'Goals', sub: 'What you are aiming at, separately from what you track' },
-  insights: { Component: Insights, title: 'Insights', sub: 'Patterns in your own record, and the reviews built from it' },
-  profile: { Component: Profile, title: 'Profile', sub: 'You, your trackers and the system around them' },
+  home: Home, history: History, calendar: Calendar, tasks: Tasks, task: TaskDetail, event: EventDetail, planning: Planning,
+  projects: Projects, project: ProjectDetail, goals: Goals, goal: GoalDetail, insights: Insights, insight: CategoryInsight,
+  notifications: Notifications, profile: Profile, settings: Settings,
 };
 
-/** Which nav item should look current for a given route. */
-const SECTION_OF = { area: 'explore', tracker: 'explore' };
-
-/**
- * A quiet dot rather than a banner: sync is background work, and the only states
- * worth interrupting for are "there is a problem" and "you are offline".
- */
-function SyncDot({ sync, onClick }) {
-  if (!sync || sync.status === 'off') return null;
-  const meta = {
-    idle: { tone: 'good', text: 'Synced' },
-    syncing: { tone: 'good', text: 'Syncing…' },
-    offline: { tone: 'warning', text: 'Offline' },
-    error: { tone: 'critical', text: 'Sync problem' },
-    signedOut: { tone: 'muted', text: 'Not syncing' },
-  }[sync.status] ?? { tone: 'muted', text: '' };
-
-  return (
-    <button className="chip link-plain sync-dot" onClick={onClick} title={sync.message || meta.text}>
-      <span className={`dot-status sync-dot__light sync-dot__light--${meta.tone}${sync.status === 'syncing' ? ' is-working' : ''}`} />
-      <span className="hide-phone">{meta.text}</span>
-    </button>
-  );
-}
-
-function NavButton({ item, active, onSelect }) {
-  return (
-    <button className="nav__item" aria-current={active ? 'page' : undefined} onClick={() => onSelect(item.id)}>
-      <Icon name={item.icon} size={16} />
-      {item.label}
-    </button>
-  );
-}
+/** Which navigation item stays lit for each screen. */
+const SECTION = { task: 'tasks', event: 'calendar', project: 'projects', goal: 'goals', insight: 'insights' };
 
 export default function App() {
   const store = useStore();
+  const { profile } = store;
   const { route, go } = useRoute();
-  const { theme, toggleTheme } = useTheme();
+  const { open, notify } = useOverlay();
+  useTheme(profile);
+  useReminders(store.tasks, store.events, profile.notify.reminders);
 
-  if (!store.profile.onboarded) return <Onboarding />;
+  // Finish a Spotify sign-in, and quietly refresh whatever is still signed in.
+  useEffect(() => {
+    finishSpotify()
+      .then((signedIn) => {
+        if (signedIn) go('settings', { section: 'connections' });
+        else if (readConnections().spotify?.token) refreshSpotify().catch(() => {});
+      })
+      .catch((err) => notify('Spotify did not connect', { body: err.message, mood: 'confused' }));
+    ['calendar', 'gmail'].forEach((k) => refreshGoogle(k).catch(() => {}));
+  }, []);
 
-  const spec = VIEWS[route.view] ?? VIEWS.today;
-  const Current = spec.Component;
-  const section = SECTION_OF[route.view] ?? route.view;
+  const welcome = route.view === 'welcome' || route.view === 'areas' || (!profile.onboarded && route.view !== 'settings');
+  if (welcome) return <><Welcome /><Toast /></>;
 
-  const title = route.view === 'area'
-    ? AREA_BY_ID[route.areaId]?.name ?? 'Area'
-    : route.view === 'tracker'
-      ? store.trackerById[route.trackerId]?.name ?? 'Tracker'
-      : spec.title;
-
-  const sub = route.view === 'area'
-    ? AREA_BY_ID[route.areaId]?.blurb ?? ''
-    : route.view === 'tracker'
-      ? `${AREA_BY_ID[store.trackerById[route.trackerId]?.areaId]?.name ?? ''} · ${store.trackerById[route.trackerId]?.subArea ?? ''}`
-      : spec.sub;
+  const View = VIEWS[route.view] ?? Home;
+  const active = SECTION[route.view] ?? route.view;
+  const link = (view, icon, label) => (
+    <button key={view} aria-current={active === view ? 'page' : undefined} onClick={() => go(view)}>
+      <Icon name={icon} size={20} /><span>{label}</span>
+    </button>
+  );
 
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand__mark">{(store.profile.name || 'L')[0].toUpperCase()}</span>
-          <span>
-            <span className="brand__name">Life Dashboard</span>
-            <br />
-            <span className="brand__year">{store.profile.name || 'Your record'}</span>
-          </span>
-        </div>
-
-        <nav className="nav" aria-label="Sections">
-          {NAV.map((item) => (
-            <NavButton key={item.id} item={item} active={section === item.id} onSelect={go} />
-          ))}
-        </nav>
-
-        <div className="sidebar__footer">
-          <button className="nav__item" onClick={toggleTheme}>
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-            {theme === 'dark' ? 'Light theme' : 'Dark theme'}
-          </button>
-        </div>
-      </aside>
-
-      <div className="main">
-        <nav className="mobile-nav" aria-label="Sections">
-          {NAV.map((item) => (
-            <NavButton key={item.id} item={item} active={section === item.id} onSelect={go} />
-          ))}
-        </nav>
-
-        <header className="topbar">
-          <div style={{ minWidth: 0 }}>
-            <h1 className="topbar__title">{title}</h1>
-            {sub && <p className="topbar__sub">{sub}</p>}
-          </div>
-          <div className="topbar__actions">
-            {route.view !== 'today' && (
-              <button className="btn btn--primary" onClick={() => go('today')}>
-                <Icon name="plus" size={15} /> Log today
-              </button>
-            )}
-            <SyncDot sync={store.sync} onClick={() => go('profile')} />
-            <span className="chip hide-phone">{formatDay(store.today, true)}</span>
-            <button className="btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={15} />
-            </button>
-          </div>
-        </header>
-
-        <main className="content">
-          <DemoBanner />
-          <Current />
-        </main>
+    <div className="shell">
+      <nav className="sidebar" aria-label="Main">
+        <button className="brand" onClick={() => go('home')} aria-label="Home"><Logo /><Wordmark height={30} /></button>
+        <button className="btn primary add" onClick={() => open('add')}><Icon name="plus" /><span>Add</span></button>
+        {MENU.map((m) => link(...m))}
+      </nav>
+      <div className="content">
+        {store.isDemo && (
+          <div className="demo">Sample data <button onClick={() => { store.leaveSample(); go('home'); }}>Leave</button></div>
+        )}
+        <View key={`${route.view}-${route.id ?? route.section ?? route.tab ?? route.mode ?? ''}-${route.date ?? ''}`} />
       </div>
+      <nav className="tabbar" aria-label="Main">
+        {link('home', 'home', 'Home')}
+        {link('history', 'history', 'Log history')}
+        <button className="fab" aria-label="Add" onClick={() => open('add')}><Icon name="plus" size={26} /></button>
+        {link('insights', 'insights', 'Insights')}
+        {link('profile', 'user', 'Profile')}
+      </nav>
+      <Sheets />
+      <Toast />
     </div>
   );
+}
+
+function Toast() {
+  const { toast, dismiss } = useOverlay();
+  return (
+    <div className="toast-area" role="status" aria-live="polite">
+      {toast && (
+        <div className="toast">
+          <img src={`/mascot/${toast.mood}.webp`} alt="" width="54" height="54" />
+          <span className="grow"><strong>{toast.title}</strong>{toast.body && <small>{toast.body}</small>}</span>
+          {toast.action && <button className="link" onClick={() => { toast.onAction(); dismiss(); }}>{toast.action}</button>}
+          <button className="icon-btn" aria-label="Dismiss" onClick={dismiss}><Icon name="close" size={14} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useTheme({ theme, compactRows }) {
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && media.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111218' : '#f7f8fb');
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [theme]);
+  useEffect(() => { document.documentElement.toggleAttribute('data-compact', compactRows); }, [compactRows]);
 }

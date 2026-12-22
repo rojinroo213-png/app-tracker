@@ -78,7 +78,7 @@ Now every `git push` updates both your phone and your PC.
 On your PC: open the same URL in Chrome or Edge and use the **install icon** in the
 address bar to get it as a desktop app too.
 
-**Then, on both devices:** Profile → Sync & data → create an account on one, sign in
+**Then, on both devices:** Settings → Account and sync → create an account on one, sign in
 with the same email on the other. That's it.
 
 ---
@@ -93,7 +93,7 @@ with the same email on the other. That's it.
   removes it too instead of helpfully restoring it.
 - **It syncs** on open, when the app returns to the foreground, when the network
   comes back, and a couple of seconds after you stop typing.
-- The dot in the header tells you where things stand; tap it for detail.
+- **Status and errors** are shown under Settings → Account and sync.
 
 ---
 
@@ -110,7 +110,6 @@ npm run dev
 ```bash
 npm run build     # production build into dist/
 npm run preview   # serve dist/ locally, also on your network
-npm run icons     # regenerate the app icons after changing the artwork
 ```
 
 Note the service worker is disabled in dev, so offline behaviour only appears in a
@@ -120,7 +119,7 @@ built copy (`npm run preview`).
 
 ## If something goes wrong
 
-**Start here:** Profile → Sync & data → **Test the connection**. It checks the keys,
+**Start here:** Settings → Account and sync → **Test the connection**. It checks the keys,
 the project and the table separately and tells you which one is wrong.
 
 **"Sync is not switched on"** — the two env vars didn't reach the build. On Vercel or
@@ -138,5 +137,5 @@ running, so they work from your phone too.
 **The phone shows an old version** — the app updates itself on next launch. To force
 it: close the app fully (swipe it away) and reopen.
 
-**You want out** — Profile → Sync & data → Export everything. That JSON file is your
+**You want out** — Settings → Data and export → Full JSON backup. That JSON file is your
 whole record, and it imports into any copy of the app.

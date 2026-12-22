@@ -1,220 +1,190 @@
 import { useEffect, useRef } from 'react';
 import Icon from './Icon';
-import { STATUS_META, STATUS_META_CAP, goalValueLabel } from '../lib/goals';
-import { compact } from '../lib/format';
+import { CAT } from '../data/categories';
+import { useOverlay } from '../lib/overlay';
+import { useRoute } from '../lib/router';
+import { useStore } from '../lib/store';
 
-const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
+export const catVars = (id) => ({
+  '--c-fill': `var(--cat-${id}-fill)`, '--c-soft': `var(--cat-${id}-soft)`,
+  '--c-mid': `var(--cat-${id}-mid)`, '--c-deep': `var(--cat-${id}-deep)`,
+});
 
-/* ------------------------------------------------------------------- card */
-
-export function Card({ title, sub, tools, children, className = '', ...rest }) {
-  return (
-    <section className={`card ${className}`} {...rest}>
-      {(title || tools) && (
-        <header className="card__head">
-          <div>
-            {title && <h3 className="card__title">{title}</h3>}
-            {sub && <p className="card__sub">{sub}</p>}
-          </div>
-          {tools && <div className="card__tools">{tools}</div>}
-        </header>
-      )}
-      {children}
-    </section>
-  );
-}
-
-/* -------------------------------------------------------------- stat tile */
-
-export function StatTile({ label, value, unit, foot, color, delta, deltaLabel }) {
-  return (
-    <article className="stat">
-      <p className="stat__label">
-        {color && <span className="swatch swatch--round" style={{ background: color }} />}
-        {label}
-      </p>
-      <p className="stat__value">
-        {value}
-        {unit && <span className="stat__unit">{unit}</span>}
-      </p>
-      {(foot || delta != null) && (
-        <p className="stat__foot">
-          {delta != null && (
-            <span className={delta >= 0 ? 'delta--up' : 'delta--down'}>
-              {delta >= 0 ? '↑' : '↓'} {Math.abs(delta)}%
-            </span>
-          )}
-          {delta != null && deltaLabel ? <span>{deltaLabel}</span> : null}
-          {foot}
-        </p>
-      )}
-    </article>
-  );
-}
-
-/* ----------------------------------------------------------------- status */
-
-export function StatusBadge({ status, showLabel = true, variant }) {
-  const table = variant === 'cap' ? STATUS_META_CAP : STATUS_META;
-  const meta = table[status] ?? table.onTrack;
-  return (
-    <span className={`status status--${meta.token}`}>
-      {/* icon + label, never colour alone */}
-      <span className="status__icon" aria-hidden="true">{meta.icon}</span>
-      {showLabel && meta.label}
-    </span>
-  );
-}
-
-/* ------------------------------------------------------------- goal meter */
-
-/**
- * Takes an *evaluated* goal from `lib/goals`. The hairline marker is the same idea
- * everywhere in the app: where the calendar says you should be today.
- */
-export function GoalMeter({ ev, color, onClick, showPace = true }) {
-  const isCap = ev.type === 'cap';
-  const filled = clamp(ev.pct, 0, 1) * 100;
-  const paceAt = clamp(ev.elapsed ?? 1, 0, 1) * 100;
-  const scheduled = ev.type !== 'maintain' && ev.type !== 'frequency';
-
-  return (
-    <div className="goal">
-      <div className="goal__top">
-        <span className="goal__name">
-          <span className="swatch" style={{ background: color }} />
-          {onClick ? (
-            <button className="truncate link-plain" onClick={onClick}>{ev.title}</button>
-          ) : (
-            <span className="truncate">{ev.title}</span>
-          )}
-        </span>
-        <span className="goal__value">{goalValueLabel(ev)}</span>
-      </div>
-
-      <div className="meter">
-        <div className="meter__fill" style={{ width: `${filled}%`, background: color }} />
-        {showPace && scheduled && (
-          <div className="meter__pace" style={{ left: `calc(${paceAt}% - 1px)` }} title="Where the calendar says you should be today" />
-        )}
-      </div>
-
-      <div className="goal__foot">
-        {ev.enoughData ? (
-          <StatusBadge status={ev.status} variant={isCap ? 'cap' : undefined} />
-        ) : (
-          <span className="status status--warning"><span className="status__icon" aria-hidden="true">▼</span>Not enough data yet</span>
-        )}
-        {ev.type === 'frequency'
-          ? <span>{ev.periodsHit ?? 0} of {ev.periodsTotal ?? 0} {ev.per === 'month' ? 'months' : 'weeks'} hit</span>
-          : <span>{Math.round(ev.pct * 100)}% {isCap ? 'of the limit used' : 'done'}</span>}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ ring */
-
-export function ProgressRing({ value, size = 76, stroke = 7, color, track = 'var(--surface-3)', label }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const filled = clamp(value, 0, 1);
-  return (
-    <div style={{ position: 'relative', width: size, height: size, flex: 'none' }}>
-      <svg width={size} height={size} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle
-          cx={size / 2} cy={size / 2} r={r}
-          fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
-          strokeDasharray={`${c * filled} ${c}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </svg>
-      <span
-        style={{
-          position: 'absolute', inset: 0, display: 'grid', placeItems: 'center',
-          fontSize: size * 0.24, fontWeight: 620, letterSpacing: '-0.02em',
-        }}
-      >
-        {label ?? `${Math.round(filled * 100)}%`}
-      </span>
-    </div>
-  );
-}
-
-/* ----------------------------------------------------------------- rating */
-
-export const Rating = ({ value }) =>
-  value ? (
-    <span className="rating" title={`${value} out of 5`}>
-      {'★'.repeat(value)}
-      <span style={{ opacity: 0.32 }}>{'★'.repeat(5 - value)}</span>
-    </span>
-  ) : (
-    <span className="rating muted">—</span>
-  );
-
-/* ------------------------------------------------------------------ empty */
-
-export const Empty = ({ children }) => <p className="empty">{children}</p>;
-
-/* ----------------------------------------------------------------- fields */
-
-export function Field({ label, children }) {
-  return (
-    <label className="field">
-      <span className="field__label">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-export const NumberInput = (props) => <input className="input" type="number" inputMode="decimal" {...props} />;
-export const TextInput = (props) => <input className="input" type="text" {...props} />;
-export const DateInput = (props) => <input className="input" type="date" {...props} />;
-export const Select = ({ options, ...props }) => (
-  <select className="select" {...props}>
-    {options.map((o) => (
-      <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>
-    ))}
-  </select>
+export const Mascot = ({ mood = 'hello', size = 140, className = '' }) => (
+  <img className={`mascot ${className}`} src={`/mascot/${mood}.webp`} width={size} height={size} alt="" />
 );
 
-/* ----------------------------------------------------------------- dialog */
-
-export function Modal({ title, onClose, children, footer }) {
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    ref.current?.querySelector('input, select, button')?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <header className="dialog__head">
-          <h2 className="dialog__title">{title}</h2>
-          <button className="btn btn--ghost btn--sm" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close">
-            <Icon name="close" size={16} />
-          </button>
-        </header>
-        {children}
-        {footer && <div className="dialog__foot">{footer}</div>}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ misc */
-
-export const Chip = ({ children, color }) => (
-  <span className="chip">
-    {color && <span className="swatch swatch--round" style={{ background: color }} />}
-    {children}
+export const Art = ({ name, size = 108 }) => (
+  <span className="art" style={{ width: size, height: size, ...catVars(name === 'day' ? 'home' : name) }}>
+    <img src={`/art/${name}.webp`} alt="" />
   </span>
 );
 
-export const CompactNumber = ({ value }) => <>{compact(value)}</>;
+export function Wordmark({ height = 30 }) {
+  return (
+    <svg className="wordmark" height={height} viewBox="0 0 262 120" fill="none" stroke="currentColor" strokeWidth="11.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Buddy">
+      <path d="M12 16V80M12 16H28C39 16 44 22 44 30C44 39 38 46 28 46H12M12 46H30C42 46 49 53 49 63C49 73 41 80 29 80H12" />
+      <path d="M68 43V64C68 74 74 80 83 80C92 80 98 74 98 64M98 43V64C98 76 108 80 129 80" />
+      <circle cx="129" cy="61" r="19" />
+      <path d="M148 16V66C148 77 160 80 178 80" />
+      <circle cx="178" cy="61" r="19" />
+      <path d="M197 16V68C197 75 200 80 206 80M218 43V63C218 74 224 80 233 80C242 80 248 74 248 63M248 43V87C248 100 239 107 228 107C221 107 217 105 214 102" />
+    </svg>
+  );
+}
+
+export const Logo = () => <img className="logo" src="/mascot/logo.webp" width="46" height="46" alt="" />;
+
+export function AppHeader() {
+  const { go } = useRoute();
+  const { open } = useOverlay();
+  return (
+    <header className="app-header">
+      <button className="brand" onClick={() => open('menu')} aria-label="Open menu"><Logo /><Wordmark /><Icon name="chevron" size={14} className="brand-more" /></button>
+      <div className="row gap-s">
+        <button className="round" onClick={() => go('notifications')} aria-label="Notifications"><Icon name="bell" /></button>
+        <button className="round" onClick={() => go('settings')} aria-label="Settings"><Icon name="settings" /></button>
+      </div>
+    </header>
+  );
+}
+
+/** A page with its tinted top, title and optional action button. */
+export function Page({ tint = 'sky', title, sub, action, back, children, wide }) {
+  const router = useRoute();
+  return (
+    <div className={`page tint-${tint}${wide ? ' wide' : ''}`}>
+      {back ? (
+        <header className="back-header">
+          <button className="round" onClick={() => (router.canGoBack ? router.back() : router.go(back))} aria-label="Back"><Icon name="back" /></button>
+          <h1>{title}</h1>
+        </header>
+      ) : (
+        <>
+          <AppHeader />
+          {title && (
+            <div className="page-title">
+              <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+              {action}
+            </div>
+          )}
+        </>
+      )}
+      <main>{children}</main>
+    </div>
+  );
+}
+
+export const Segmented = ({ options, value, onChange }) => (
+  <div className="segmented" role="tablist">
+    {options.map(([id, label]) => (
+      <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)}>{label}</button>
+    ))}
+  </div>
+);
+
+export const Chips = ({ options, value, onChange, coloured, wrap }) => (
+  <div className={`chips${wrap ? ' wrap' : ''}`}>
+    {options.map(([id, label]) => (
+      <button key={id} type="button" aria-pressed={value === id} className={coloured && CAT[id] ? 'coloured' : ''} style={coloured && CAT[id] ? catVars(id) : undefined} onClick={() => onChange(id)}>{label}</button>
+    ))}
+  </div>
+);
+
+export const Summary = ({ items }) => (
+  <div className="summary">
+    {items.map(([value, label, icon, tint]) => (
+      <div key={label} className={`card stat wash-${tint}`}>
+        {icon && <Icon name={icon} size={14} className="corner" />}
+        <strong>{value}</strong>
+        <span>{label}</span>
+      </div>
+    ))}
+  </div>
+);
+
+export const Section = ({ title, action, onAction, children }) => (
+  <section className="section">
+    {title && (
+      <div className="section-head">
+        <h2>{title}</h2>
+        {action && <button className="link" onClick={onAction}>{action}</button>}
+      </div>
+    )}
+    {children}
+  </section>
+);
+
+export const Badge = ({ cat }) => (CAT[cat] ? <span className="badge" style={catVars(cat)}>{CAT[cat].short || CAT[cat].name}</span> : null);
+export const Priority = ({ value }) => (value ? <span className={`badge p${value}`}>P{value}</span> : null);
+
+export const CatIcon = ({ cat }) => {
+  const { profile } = useStore();
+  if (!profile.showIcons || !CAT[cat]) return null;
+  return <span className="cat-icon" style={catVars(cat)}><Icon name={CAT[cat].icon} size={17} /></span>;
+};
+
+export const Bar = ({ pct, cat }) => (
+  <div className="bar" style={cat ? catVars(cat) : undefined}><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
+);
+
+export const Check = ({ on, onClick, label }) => (
+  <button className="check" aria-pressed={on} aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}>
+    {on && <Icon name="check" size={14} />}
+  </button>
+);
+
+export const Toggle = ({ on, onChange, label }) => (
+  <button className="toggle" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>
+);
+
+export const Row = ({ icon, cat, title, sub, onClick, trailing }) => (
+  <button type="button" className="list-row" onClick={onClick}>
+    {cat ? <span className="cat-icon" style={catVars(cat)}><Icon name={icon || CAT[cat]?.icon} size={17} /></span> : null}
+    <span className="grow"><strong>{title}</strong>{sub && <small>{sub}</small>}</span>
+    {trailing ?? <Icon name="chevron" size={16} className="muted" />}
+  </button>
+);
+
+export function Empty({ mood, art, title, body, button, onClick, tint = 'sky', children }) {
+  return (
+    <div className={`card empty wash-${tint}`}>
+      {art ? <Art name={art} size={132} /> : <Mascot mood={mood} size={172} />}
+      <h2>{title}</h2>
+      <p>{body}</p>
+      {button && <button className="btn primary" onClick={onClick}>{button}</button>}
+      {children}
+    </div>
+  );
+}
+
+/** Bottom sheet on a phone, centred dialog on larger screens. */
+export function Sheet({ title, onClose, children, tint = 'sky', art }) {
+  const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement;
+    ref.current?.focus();
+    const key = (e) => { if (e.key === 'Escape') closeRef.current(); };
+    document.addEventListener('keydown', key);
+    document.body.classList.add('locked');
+    return () => { document.removeEventListener('keydown', key); document.body.classList.remove('locked'); previous?.focus?.(); };
+  }, []);
+  return (
+    <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`sheet tint-${tint}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+        <div className="sheet-head">
+          {art && <Art name={art} size={44} />}
+          <h2>{title}</h2>
+          <button className="round" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export const Field = ({ label, children, half }) => (
+  <label className={`field${half ? ' half' : ''}`}>{label && <span>{label}</span>}{children}</label>
+);
