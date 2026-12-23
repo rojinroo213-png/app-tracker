@@ -5,7 +5,7 @@ import { Badge, Chips, Empty, Page, Priority, Row, Segmented, Summary, catVars }
 import { CATEGORIES } from '../data/categories';
 import { addDays, addMonths, monthGrid, parse, startOfMonth, endOfMonth, weekStart, weekdayNames, dateRange } from '../lib/dates';
 import { useExternalEvents } from '../lib/hooks';
-import { between, clock, dayItems, longDay, shortDay } from '../lib/model';
+import { between, clock, dayItems, isMissed, longDay, shortDay } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -38,13 +38,14 @@ export default function Calendar() {
 
   const card = (i, d) => (
     <button key={`${i.id}${d}`} className={`card event-card${i.done && i.kind === 'task' ? ' done' : ''}`} style={catVars(i.cat || 'work')}
-      onClick={() => (i.kind === 'activity' ? go('history', { date: d, cat: i.cat }) : i.kind !== 'external' && go(i.kind, { id: i.id }))}>
+      onClick={() => (i.kind === 'activity' ? go('history', { date: d, cat: i.cat }) : i.kind !== 'external' && go(i.kind, { id: i.id, date: d }))}>
       <span>
         <small>{i.time ? `${clock(i.time, profile.timeFormat)}${i.end ? ` – ${clock(i.end, profile.timeFormat)}` : ''}` : 'Any time'}</small>
         <Badge cat={i.cat} /><Priority value={i.priority} />
       </span>
       <strong>{i.title}</strong>
       {i.sub && <small>{i.sub}</small>}
+      {i.kind === 'task' && (i.skipped || isMissed(i.ref, d)) && <em className="tag missed">{i.skipped ? 'Not completed' : 'Time passed'}</em>}
     </button>
   );
 
@@ -144,11 +145,11 @@ export default function Calendar() {
         )}
       </div>
 
-      {mode !== 'month' && tasks.some((t) => !t.date && !t.done) && (
+      {mode !== 'month' && tasks.some((t) => !t.date && !t.done && !t.notDone) && (
         <section className="section">
           <div className="section-head"><h2>Unscheduled</h2><button className="link" onClick={() => go('planning', { tab: 'plan' })}>Plan my day</button></div>
           <div className="card flush list">
-            {tasks.filter((t) => !t.date && !t.done).map((t) => <Row key={t.id} cat={t.cat} title={t.title} sub={`${t.duration || 30} min · tap to open`} onClick={() => go('task', { id: t.id })} />)}
+            {tasks.filter((t) => !t.date && !t.done && !t.notDone).map((t) => <Row key={t.id} cat={t.cat} title={t.title} sub={`${t.duration || 30} min · tap to open`} onClick={() => go('task', { id: t.id })} />)}
           </div>
         </section>
       )}

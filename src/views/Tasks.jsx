@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import FollowUp from '../components/FollowUp';
 import Icon from '../components/Icon';
 import { Badge, CatIcon, Check, Empty, Page, Priority, Row, Section, Segmented, Summary, catVars } from '../components/ui';
 import { CAT } from '../data/categories';
 import { addDays, weekStart, dateRange } from '../lib/dates';
-import { clock, isDone, isRepeating, longDay, overdue, shortDay, tasksOn, toggleDone } from '../lib/model';
+import { clock, isDone, isMissed, isRepeating, isSkipped, longDay, overdue, shortDay, tasksOn, toggleDone, toggleSkipped } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -14,12 +15,15 @@ export function TaskRow({ task, date }) {
   const { today, profile } = store;
   const on = date || today;
   const done = isDone(task, on);
-  const late = !isRepeating(task) && !done && task.date && task.date < today;
+  const own = isRepeating(task) ? on : task.date;
+  const skipped = isSkipped(task, own);
+  const late = !isRepeating(task) && !done && !skipped && task.date && task.date < today;
   return (
     <div className={`task-row${done ? ' done' : ''}`}>
-      <Check on={done} label={`Mark ${task.title} done`} onClick={() => store.save('tasks', toggleDone(task, on))} />
+      <Check on={done} missed={skipped} label={`Mark ${task.title} done`} onClick={() => store.save('tasks', toggleDone(task, on))} />
       <span className="rule" style={catVars(task.cat)} />
-      <button className="agenda-text" onClick={() => go('task', { id: task.id })}>
+      <div className="agenda-main">
+      <button className="agenda-text" onClick={() => go('task', { id: task.id, date: isRepeating(task) ? on : undefined })}>
         <span><strong>{task.title}</strong></span>
         <span className="meta">
           {late && <small className="late">{shortDay(task.date, today)}</small>}
@@ -29,6 +33,8 @@ export function TaskRow({ task, date }) {
           <Badge cat={task.cat} /><Priority value={task.priority} />
         </span>
       </button>
+      <FollowUp task={task} date={own} />
+      </div>
       <CatIcon cat={task.cat} />
     </div>
   );
@@ -53,9 +59,10 @@ export default function Tasks() {
   const todays = tasksOn(tasks, today);
   const week = dateRange(weekStart(today), addDays(weekStart(today), 6)).reduce((n, d) => n + tasksOn(tasks, d).length, 0);
   const late = overdue(found, today);
-  const inbox = found.filter((t) => !t.date && !t.done);
+  const inbox = found.filter((t) => !t.date && !t.done && !t.notDone);
+  const skippedList = found.filter((t) => !isRepeating(t) && t.notDone).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const todayList = tasksOn(found, today).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-  const upcoming = found.filter((t) => !isRepeating(t) && !t.done && t.date > today).sort((a, b) => a.date.localeCompare(b.date));
+  const upcoming = found.filter((t) => !isRepeating(t) && !t.done && !t.notDone && t.date > today).sort((a, b) => a.date.localeCompare(b.date));
   const recurring = found.filter(isRepeating);
   const done = [...found.filter((t) => !isRepeating(t) && t.done), ...found.filter((t) => isRepeating(t) && isDone(t, today))]
     .sort((a, b) => (b.doneAt ?? today).localeCompare(a.doneAt ?? today));
@@ -74,7 +81,7 @@ export default function Tasks() {
       {tab === 'all' && tasks.length > 0 && (
         <Summary items={[
           [`${todays.filter((t) => isDone(t, today)).length}/${todays.length}`, 'Done today', 'check', 'sky'],
-          [overdue(tasks, today).length, 'Overdue', 'flag', 'pink'],
+          [overdue(tasks, today).length + todays.filter((t) => isMissed(t, today)).length, 'Overdue', 'flag', 'pink'],
           [week, 'This week', 'chart', 'mint'],
         ]} />
       )}
@@ -114,7 +121,7 @@ export default function Tasks() {
         : <Empty mood="happy" title="Your inbox is clear" body="Quick captures wait here until you give them a time." button="Capture something" onClick={() => open('task', { date: '' })} />)}
       {tab === 'recurring' && (recurring.length ? <Group items={recurring} />
         : <Empty mood="neutral" title="Nothing on repeat" body="Rent, the gym, watering plants: set it once and Buddy reminds you." button="Add a repeating task" onClick={() => open('task', { preset: { repeat: 'weekly' } })} />)}
-      {tab === 'done' && (done.length ? <Group items={done} />
+      {tab === 'done' && (done.length || skippedList.length ? <><Group title={skippedList.length ? 'Completed' : undefined} items={done} /><Group title="Not completed" items={skippedList} /></>
         : <Empty mood="thinking" title="Nothing finished yet" body="Every task you tick off will collect here." />)}
     </Page>
   );
@@ -146,7 +153,10 @@ export function TaskDetail() {
   const { route, go, back } = useRoute();
   const task = tasks.find((t) => t.id === route.id);
   if (!task) return <Gone />;
-  const done = isDone(task, today);
+  const on = isRepeating(task) ? route.date ?? today : task.date || today;
+  const done = isDone(task, on);
+  const skipped = isSkipped(task, on);
+  const missed = isMissed(task, on);
   const project = projects.find((p) => p.id === task.projectId);
   const flipSub = (id) => store.save('tasks', { ...task, subtasks: task.subtasks.map((s) => (s.id === id ? { ...s, done: !s.done } : s)) });
   const del = () => open('confirm', {
@@ -157,10 +167,10 @@ export function TaskDetail() {
   return (
     <Page tint="lilac" back="tasks" title="Task" wide>
       <div className="detail-title">
-        <Check on={done} label="Mark done" onClick={() => store.save('tasks', toggleDone(task, today))} />
+        <Check on={done} missed={skipped} label="Mark done" onClick={() => store.save('tasks', toggleDone(task, on))} />
         <div>
           <h2>{task.title}</h2>
-          <p><Badge cat={task.cat} /> <Priority value={task.priority} /> <em className="tag">{done ? 'Done' : task.date && task.date < today && !isRepeating(task) ? 'Overdue' : 'Not done'}</em></p>
+          <p><Badge cat={task.cat} /> <Priority value={task.priority} /> <em className={`tag${missed || skipped ? ' missed' : ''}`}>{done ? 'Done' : skipped ? 'Not completed' : missed ? (on < today ? 'Overdue' : 'Time passed') : 'Not done'}</em></p>
         </div>
       </div>
       <Facts rows={[
@@ -184,9 +194,10 @@ export function TaskDetail() {
       <Note title="Notes" text={task.notes} />
       <Attachment link={task.link} />
       <button className="btn primary block" onClick={() => go('planning', { tab: 'focus', task: task.id })}>Start focus timer</button>
-      <button className="btn block" onClick={() => store.save('tasks', toggleDone(task, today))}>{done ? 'Mark not done' : 'Mark complete'}</button>
+      <button className="btn block" onClick={() => store.save('tasks', toggleDone(task, on))}>{done ? 'Mark not done' : 'Mark complete'}</button>
+      {(missed || skipped) && <button className="btn block" onClick={() => store.save('tasks', toggleSkipped(task, on))}>{skipped ? 'Undo “not completed”' : 'Mark as not completed'}</button>}
       <button className="btn block" onClick={() => open('task', { id: task.id })}>Edit</button>
-      <button className="link center-self" onClick={() => open('reschedule', { kind: 'tasks', id: task.id })}>Reschedule</button>
+      <button className="link center-self" onClick={() => open('reschedule', { kind: 'tasks', id: task.id, from: on })}>Reschedule</button>
       <button className="btn danger-line block" onClick={del}>Delete task</button>
     </Page>
   );

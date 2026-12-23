@@ -3,7 +3,7 @@ import Icon from '../components/Icon';
 import { Check, Empty, Mascot, Page, Row, Section, Segmented, Summary, catVars } from '../components/ui';
 import { fmtDur } from '../data/categories';
 import { useExternalEvents, useNow } from '../lib/hooks';
-import { clock, dayItems, freeSlots, isDone, overdue, tasksOn, toMin, toTime } from '../lib/model';
+import { clock, dayItems, freeSlots, isDone, isSkipped, overdue, tasksOn, toMin, toTime } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -78,8 +78,8 @@ function PlanDay({ setTab }) {
   const now = useNow();
   const candidates = [
     ...overdue(tasks, today),
-    ...tasks.filter((t) => !t.date && !t.done),
-    ...tasksOn(tasks, today).filter((t) => !t.time && !isDone(t, today)),
+    ...tasks.filter((t) => !t.date && !t.done && !t.notDone),
+    ...tasksOn(tasks, today).filter((t) => !t.time && !isDone(t, today) && !isSkipped(t, today)),
   ].sort((a, b) => (a.priority || 4) - (b.priority || 4));
   const [picked, setPicked] = useState(() => new Set(candidates.map((t) => t.id)));
   const [energy, setEnergy] = useState('mid');

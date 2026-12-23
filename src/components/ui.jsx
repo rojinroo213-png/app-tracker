@@ -128,9 +128,9 @@ export const Bar = ({ pct, cat }) => (
   <div className="bar" style={cat ? catVars(cat) : undefined}><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
 );
 
-export const Check = ({ on, onClick, label }) => (
-  <button className="check" aria-pressed={on} aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}>
-    {on && <Icon name="check" size={14} />}
+export const Check = ({ on, missed, onClick, label }) => (
+  <button className={`check${missed && !on ? ' missed' : ''}`} aria-pressed={on} aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}>
+    {on ? <Icon name="check" size={14} /> : missed && <Icon name="close" size={12} />}
   </button>
 );
 

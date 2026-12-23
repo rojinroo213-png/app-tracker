@@ -4,7 +4,7 @@ import { Area, LogFields, Num, Pick, Select, Text } from './fields';
 import { Mascot, Row, Sheet, catVars } from './ui';
 import { CAT, CATEGORIES } from '../data/categories';
 import { addDays, todayISO } from '../lib/dates';
-import { longDay, toTime } from '../lib/model';
+import { isRepeating, longDay, toMin, toTime } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -244,24 +244,38 @@ function PickTaskSheet({ date, time, minutes }) {
   );
 }
 
-function RescheduleSheet({ kind, id }) {
+function RescheduleSheet({ kind, id, from }) {
   const store = useStore();
   const { close, notify } = useOverlay();
   const item = store[kind].find((x) => x.id === id);
   const timeKey = kind === 'events' ? 'start' : 'time';
-  const [v, , bind] = useForm({ date: item?.date || todayISO(), time: item?.[timeKey] ?? '' });
+  const today = todayISO();
+  const [v, , bind] = useForm({ date: item?.date >= today ? item.date : today, time: item?.[timeKey] ?? '' });
   if (!item) return null;
   const move = (date, time = v.time) => {
-    store.save(kind, { ...item, date, [timeKey]: time });
+    if (kind === 'tasks' && isRepeating(item)) {
+      // Only this occurrence moves; the series keeps its rhythm.
+      const day = from ?? today;
+      const { id: _id, doneDates: _done, skippedDates: _skipped, createdAt: _made, updatedAt: _changed, ...copy } = item;
+      store.save('tasks', { ...item, skippedDates: [...new Set([...(item.skippedDates ?? []), day])] });
+      store.save('tasks', { ...copy, date, time, repeat: 'none', done: false });
+    } else {
+      store.save(kind, { ...item, date, [timeKey]: time, ...(kind === 'tasks' && { done: false, doneAt: undefined, notDone: undefined }) });
+    }
     close();
-    notify('Rescheduled', { body: `Moved to ${longDay(date)}` });
+    notify('Rescheduled', { body: `Moved to ${longDay(date)}${time ? ` at ${time}` : ''}` });
   };
-  const today = todayISO();
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const later = Math.ceil((nowMin + 30) / 30) * 30;
+  const passed = Boolean(item[timeKey]) && toMin(item[timeKey]) <= nowMin;
   return (
     <Sheet title="Reschedule" onClose={close}>
       <div className="chips wrap">
-        {[['Today', today], ['Tomorrow', addDays(today, 1)], ['Next week', addDays(today, 7)]].map(([label, d]) => (
-          <button key={label} type="button" onClick={() => move(d)}>{label}</button>
+        {[
+          passed ? later < 24 * 60 && [`Later today · ${toTime(later)}`, today, toTime(later)] : ['Today', today],
+          ['Tomorrow', addDays(today, 1)], ['Next week', addDays(today, 7)],
+        ].filter(Boolean).map(([label, d, at]) => (
+          <button key={label} type="button" onClick={() => move(d, at)}>{label}</button>
         ))}
       </div>
       <Form onSubmit={() => move(v.date)}>

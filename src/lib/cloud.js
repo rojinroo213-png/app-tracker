@@ -14,7 +14,8 @@ import { createClient } from '@supabase/supabase-js';
 // newline, which produces a confusing network failure rather than a clear one.
 const clean = (v) => (typeof v === 'string' ? v.trim().replace(/^["']|["']$/g, '') : '');
 
-const url = clean(import.meta.env.VITE_SUPABASE_URL);
+// The dashboard also shows the address with an API path on the end; keep only the project part.
+const url = clean(import.meta.env.VITE_SUPABASE_URL).replace(/\/(rest|auth)\/v1\/?$/i, '').replace(/\/+$/, '');
 const anonKey = clean(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 /** Placeholders from .env.example must not count as configured. */
@@ -37,6 +38,7 @@ export const configProblem = (() => {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(url)) {
     return `VITE_SUPABASE_URL should look like https://abcdefgh.supabase.co — got "${url.slice(0, 48)}".`;
   }
+  if (url.includes(`//${anonKey}.`)) return 'VITE_SUPABASE_ANON_KEY holds the project ID, not the key. Copy the “anon” or “publishable” key from Project Settings → API Keys.';
   if (anonKey.length <= 30) return 'VITE_SUPABASE_ANON_KEY looks too short to be the anon public key.';
   return null;
 })();

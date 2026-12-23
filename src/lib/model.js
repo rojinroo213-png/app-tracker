@@ -1,6 +1,6 @@
 /** Everything the screens derive from the saved records. Nothing here is stored. */
 import { CAT, sleepMinutes } from '../data/categories';
-import { addDays, addMonths, dateRange, endOfMonth, parse, startOfMonth, weekStart, MONTHS } from './dates';
+import { iso, addDays, addMonths, dateRange, endOfMonth, parse, startOfMonth, weekStart, MONTHS } from './dates';
 
 /* ----------------------------------------------------------------- time */
 
@@ -31,14 +31,29 @@ export function occursOn(task, date) {
 }
 export const isRepeating = (t) => Boolean(t.repeat && t.repeat !== 'none');
 export const isDone = (t, date) => (isRepeating(t) ? (t.doneDates ?? []).includes(date) : Boolean(t.done));
+export const isSkipped = (t, date) => (isRepeating(t) ? (t.skippedDates ?? []).includes(date) : Boolean(t.notDone));
+const without = (list, date) => (list ?? []).filter((d) => d !== date);
 export const toggleDone = (t, date) => {
-  if (!isRepeating(t)) return { ...t, done: !t.done, doneAt: t.done ? undefined : date };
-  const set = new Set(t.doneDates ?? []);
-  set.has(date) ? set.delete(date) : set.add(date);
-  return { ...t, doneDates: [...set] };
+  if (!isRepeating(t)) return { ...t, done: !t.done, doneAt: t.done ? undefined : date, notDone: undefined };
+  const had = (t.doneDates ?? []).includes(date);
+  return { ...t, doneDates: had ? without(t.doneDates, date) : [...(t.doneDates ?? []), date], skippedDates: without(t.skippedDates, date) };
 };
+/** "I did not do this one": it stops counting as overdue but stays on record. */
+export const toggleSkipped = (t, date) => {
+  if (!isRepeating(t)) return { ...t, notDone: t.notDone ? undefined : true, done: false, doneAt: undefined };
+  const had = (t.skippedDates ?? []).includes(date);
+  return { ...t, skippedDates: had ? without(t.skippedDates, date) : [...(t.skippedDates ?? []), date], doneDates: without(t.doneDates, date) };
+};
+/** The task's slot has gone by and nobody has said what happened. */
+export function isMissed(t, date, now = new Date()) {
+  const day = isRepeating(t) ? date : t.date;
+  if (!day || (isRepeating(t) && !occursOn(t, day)) || isDone(t, day) || isSkipped(t, day)) return false;
+  const today = iso(now);
+  if (day !== today) return day < today;
+  return Boolean(t.time) && toMin(t.time) + (Number(t.duration) || 30) <= now.getHours() * 60 + now.getMinutes();
+}
 export const tasksOn = (tasks, date) => tasks.filter((t) => occursOn(t, date));
-export const overdue = (tasks, today) => tasks.filter((t) => !isRepeating(t) && !t.done && t.date && t.date < today);
+export const overdue = (tasks, today) => tasks.filter((t) => !isRepeating(t) && !t.done && !t.notDone && t.date && t.date < today);
 
 /* -------------------------------------------------------- one day, merged */
 
@@ -48,7 +63,7 @@ export function dayItems({ tasks, events, logs }, external, date, { withLogs = t
   events.filter((e) => occursOn(e, date)).forEach((e) => out.push({ kind: 'event', id: e.id, time: e.start, end: e.end, title: e.title, sub: e.location, cat: e.cat, ref: e }));
   (external ?? []).filter((e) => e.date === date).forEach((e) => out.push({ kind: 'external', id: e.id, time: e.start, end: e.end, title: e.title, sub: e.location || e.source, cat: 'work', ref: e }));
   tasksOn(tasks, date).forEach((t) => out.push({
-    kind: 'task', id: t.id, time: t.time, end: t.time && t.duration ? toTime(toMin(t.time) + Number(t.duration)) : '',
+    kind: 'task', id: t.id, skipped: isSkipped(t, date), time: t.time, end: t.time && t.duration ? toTime(toMin(t.time) + Number(t.duration)) : '',
     title: t.title, sub: t.desc || t.notes, cat: t.cat, priority: t.priority, done: isDone(t, date), ref: t,
   }));
   if (withLogs) {
@@ -259,9 +274,12 @@ export function patterns(logs) {
 
 export function notices({ tasks, events, projects, profile }, today) {
   const n = profile.notify;
-  const missed = n.missed ? overdue(tasks, today).map((t) => ({ id: t.id, kind: 'task', title: t.title, sub: `Overdue since ${shortDay(t.date, today).toLowerCase()}`, ref: t })) : [];
+  const missed = n.missed ? [
+    ...tasksOn(tasks, today).filter((t) => isMissed(t, today)).map((t) => ({ id: t.id, kind: 'task', title: t.title, sub: `Was due at ${t.time}`, ref: t })),
+    ...overdue(tasks, today).map((t) => ({ id: t.id, kind: 'task', title: t.title, sub: `Overdue since ${shortDay(t.date, today).toLowerCase()}`, ref: t })),
+  ] : [];
   const upcoming = n.deadlines ? [
-    ...tasks.filter((t) => !t.done && t.date && !isRepeating(t) && t.date >= today && t.date <= addDays(today, 7))
+    ...tasks.filter((t) => !t.done && !t.notDone && t.date && !isRepeating(t) && t.date >= today && t.date <= addDays(today, 7) && !isMissed(t, today))
       .map((t) => ({ id: t.id, kind: 'task', title: t.title, sub: `${shortDay(t.date, today)}${t.time ? ` at ${t.time}` : ''}`, ref: t })),
     ...projects.filter((p) => p.deadline && p.deadline >= today && p.deadline <= addDays(today, 30))
       .map((p) => ({ id: p.id, kind: 'project', title: p.name, sub: `Due ${shortDay(p.deadline, today)}`, ref: p })),

@@ -1,10 +1,12 @@
+import FollowUp from '../components/FollowUp';
+import { TaskRow } from './Tasks';
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import { AppHeader, Art, Badge, Bar, CatIcon, Check, Mascot, Priority, Row, catVars } from '../components/ui';
 import { fmtWeight } from '../data/categories';
 import { addDays, parse, startOfMonth, dateRange, weekStart } from '../lib/dates';
 import { useExternalEvents, useNow, useWeather } from '../lib/hooks';
-import { clock, dayItems, goalStatus, isDone, shortDay, tasksOn, toggleDone, occursOn } from '../lib/model';
+import { clock, dayItems, goalStatus, isDone, shortDay, tasksOn, toggleDone, occursOn, overdue } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -131,6 +133,7 @@ function Today() {
   const items = dayItems(store, external, today, { withLogs: false }).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const mine = items.filter((i) => i.kind === 'task');
   const done = mine.filter((i) => i.done).length;
+  const late = overdue(store.tasks, today);
 
   const add = (e) => {
     e.preventDefault();
@@ -142,6 +145,12 @@ function Today() {
   return (
     <section className="section">
       <div className="section-head"><h2>Today</h2><button className="link" onClick={() => go('calendar', { mode: 'day' })}>View all</button></div>
+      {late.length > 0 && (
+        <div className="card flush">
+          <p className="eyebrow late-head">Still open from earlier</p>
+          {late.map((t) => <TaskRow key={t.id} task={t} />)}
+        </div>
+      )}
       {mine.length > 0 && (
         <div className="progress-line"><Bar pct={(done / mine.length) * 100} /><span>{done} of {mine.length} done</span></div>
       )}
@@ -152,18 +161,21 @@ function Today() {
             if (i.kind === 'task') store.save('tasks', toggleDone(i.ref, today));
             else if (i.kind === 'event') store.save('events', { ...i.ref, attended: !i.ref.attended });
           };
-          const openItem = () => i.kind !== 'external' && go(i.kind, { id: i.id });
+          const openItem = () => i.kind !== 'external' && go(i.kind, { id: i.id, date: today });
           return (
             <div key={i.id} className={`agenda-row${checked ? ' done' : ''}`}>
               <div className="agenda-when">
                 <span>{i.time ? clock(i.time, profile.timeFormat) : 'Any time'}</span>
-                {i.kind !== 'external' && <Check on={checked} onClick={toggle} label={`Mark ${i.title} done`} />}
+                {i.kind !== 'external' && <Check on={checked} missed={i.skipped} onClick={toggle} label={`Mark ${i.title} done`} />}
               </div>
               <span className="rule" style={catVars(i.cat || 'work')} />
-              <button className="agenda-text" onClick={openItem}>
-                <span><strong>{i.title}</strong> <em className="tag">{i.kind === 'task' ? 'task' : 'event'}</em> <Priority value={i.priority} /></span>
-                {i.sub && <small>{i.sub}</small>}
-              </button>
+              <div className="agenda-main">
+                <button className="agenda-text" onClick={openItem}>
+                  <span><strong>{i.title}</strong> <em className="tag">{i.kind === 'task' ? 'task' : 'event'}</em> <Priority value={i.priority} /></span>
+                  {i.sub && <small>{i.sub}</small>}
+                </button>
+                {i.kind === 'task' && <FollowUp task={i.ref} date={today} />}
+              </div>
               <CatIcon cat={i.cat} />
             </div>
           );
