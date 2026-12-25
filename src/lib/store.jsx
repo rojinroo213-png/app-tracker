@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { cloudConfigured, deviceName, onAuthChange, pull, push, supabase } from './cloud';
+import { cloudConfigured, deviceName, emailLink, linkReady, onAuthChange, pull, push, supabase } from './cloud';
 import { setWeekStart, todayISO } from './dates';
 import { buildDemo } from '../data/demo';
 import {
@@ -7,11 +7,16 @@ import {
 } from './state';
 
 const BACKUP = 'buddy:before-sample';
+const SIGNED_IN = 'buddy:signed-in'; // lets a signed-in device open offline
+const OWNER = 'buddy:owner'; // whose entries are in this browser
 const Ctx = createContext(null);
 
 export function StoreProvider({ children }) {
   const [state, setState] = useState(loadState);
-  const [sync, setSync] = useState({ status: cloudConfigured ? 'signedOut' : 'off', user: null, at: null, message: null });
+  const [sync, setSync] = useState({
+    status: cloudConfigured ? 'signedOut' : 'off', user: null, at: null, message: null,
+    ready: !cloudConfigured, synced: false, recovering: emailLink?.type === 'recovery',
+  });
   const latest = useRef(state);
   latest.current = state;
   setWeekStart(state.profile.weekStartsOn);
@@ -93,27 +98,64 @@ export function StoreProvider({ children }) {
     setSync((s) => ({ ...s, status: 'syncing' }));
     try {
       const remote = await pull(user.id);
+      if (localStorage.getItem(OWNER) !== user.id) return; // another account took over meanwhile
       const merged = remote?.state ? mergeStates(latest.current, remote.state) : latest.current;
       if (remote?.state) setState((s) => ({ ...mergeStates(s, remote.state), editedAt: s.editedAt }));
       await push(user.id, merged, deviceName());
-      setSync((s) => ({ ...s, status: 'idle', at: nowISO(), message: 'Up to date' }));
+      setSync((s) => ({ ...s, status: 'idle', at: nowISO(), message: 'Up to date', synced: true }));
     } catch (err) {
       setSync((s) => ({ ...s, status: 'error', message: err.message }));
     }
   }, []);
 
+  /**
+   * Entries made before the first sign-in join that account. A different account on the
+   * same device gets its own copy, so one person's days never flow into another's.
+   */
+  const adopt = useCallback((id) => {
+    if (latest.current.demo) {
+      const raw = localStorage.getItem(BACKUP);
+      latest.current = raw ? upgrade(JSON.parse(raw)) : emptyState();
+      localStorage.removeItem(BACKUP);
+      setState(latest.current);
+    }
+    const owner = localStorage.getItem(OWNER);
+    if (owner === id) return;
+    if (owner) {
+      localStorage.setItem(`${KEY}:${owner}`, JSON.stringify(latest.current));
+      const mine = localStorage.getItem(`${KEY}:${id}`);
+      latest.current = mine ? upgrade(JSON.parse(mine)) : emptyState();
+      setState(latest.current);
+    }
+    localStorage.setItem(OWNER, id);
+  }, []);
+
   useEffect(() => {
     if (!cloudConfigured) return undefined;
     let alive = true;
-    const seen = (user) => {
+    const seen = (user, event) => {
       if (!alive) return;
-      setSync((s) => ({ ...s, user, status: user ? 'idle' : 'signedOut' }));
-      if (user) runSync(user);
+      if (event === 'INITIAL_SESSION') return; // getSession below covers the start
+      if (user) {
+        adopt(user.id);
+        localStorage.setItem(SIGNED_IN, '1');
+      } else if (event === 'SIGNED_OUT') localStorage.removeItem(SIGNED_IN);
+      setSync((s) => ({
+        ...s, ready: true, user,
+        status: user ? 'idle' : 'signedOut',
+        synced: Boolean(user) && s.user?.id === user.id && s.synced,
+      }));
+      // Deferred: the auth library must finish before it can be called again.
+      if (user) setTimeout(() => runSync(user), 0);
     };
-    supabase.auth.getSession().then(({ data }) => seen(data?.session?.user ?? null));
+    linkReady.then(() => supabase.auth.getSession()).then(({ data, error }) => {
+      const user = data?.session?.user ?? null;
+      // No session and no error means signed out; an error (offline) keeps the device usable.
+      seen(user, !user && !error ? 'SIGNED_OUT' : undefined);
+    });
     const off = onAuthChange(seen);
     return () => { alive = false; off(); };
-  }, [runSync]);
+  }, [runSync, adopt]);
 
   useEffect(() => {
     if (!sync.user || !state.editedAt) return undefined;
@@ -138,8 +180,9 @@ export function StoreProvider({ children }) {
     save, importRecords, setProfile, resetAll, loadSample, leaveSample, importBackup,
     remove: (kind, id) => setDeleted(kind, id, true),
     restore: (kind, id) => setDeleted(kind, id, false),
-    sync,
+    sync: { ...sync, remembered: Boolean(localStorage.getItem(SIGNED_IN)) },
     syncNow: () => runSync(sync.user),
+    endRecovery: () => setSync((s) => ({ ...s, recovering: false })),
   }), [state, sync, save, importRecords, setProfile, resetAll, loadSample, leaveSample, importBackup, setDeleted, runSync]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

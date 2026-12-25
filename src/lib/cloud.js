@@ -43,11 +43,28 @@ export const configProblem = (() => {
   return null;
 })();
 
+// Links in the account emails come back with the sign-in in the address (#access_token=…).
+// Read it before the app starts, then tidy the address bar.
+const linkParams = (() => {
+  if (!cloudConfigured) return null;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  if (!params.get('access_token') && !params.get('error_description')) return null;
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  return params;
+})();
+
+export const emailLink = linkParams && { type: linkParams.get('type'), error: linkParams.get('error_description') };
+
 export const supabase = cloudConfigured
   ? createClient(url, anonKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
     })
   : null;
+
+/** Resolves once a sign-in carried by an email link has been applied. */
+export const linkReady = linkParams?.get('access_token')
+  ? supabase.auth.setSession({ access_token: linkParams.get('access_token'), refresh_token: linkParams.get('refresh_token') }).catch(() => {})
+  : Promise.resolve();
 
 const TABLE = 'dashboards';
 
@@ -62,6 +79,8 @@ export async function signUp(email, password) {
     options: { emailRedirectTo: window.location.origin },
   });
   if (error) throw new Error(friendly(error.message));
+  // An address that is already registered comes back as a user with no identities.
+  if (data.user && data.user.identities?.length === 0) throw new Error('That email already has an account — sign in instead.');
   return data;
 }
 
@@ -72,7 +91,18 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) throw new Error(friendly(error.message));
+}
+
+export async function resetPassword(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  if (error) throw new Error(friendly(error.message));
+}
+
+export async function changePassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(friendly(error.message));
 }
 
 export async function currentUser() {
@@ -83,7 +113,7 @@ export async function currentUser() {
 
 export const onAuthChange = (fn) => {
   if (!supabase) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => fn(session?.user ?? null));
+  const { data } = supabase.auth.onAuthStateChange((event, session) => fn(session?.user ?? null, event));
   return () => data.subscription.unsubscribe();
 };
 
@@ -92,11 +122,13 @@ const friendly = (msg = '') => {
   if (/already registered|already been registered/i.test(msg)) return 'That email already has an account — sign in instead.';
   if (/email not confirmed/i.test(msg)) return 'Check your inbox and click the confirmation link, then sign in. (Or switch off "Confirm email" in Supabase → Authentication → Email.)';
   if (/password/i.test(msg) && /6|short/i.test(msg)) return 'Password needs to be at least six characters.';
+  if (/not authorized/i.test(msg)) return 'This app cannot send email to that address yet. Email sending still needs to be set up in Supabase.';
+  if (/email rate limit/i.test(msg)) return 'Too many emails were sent in the last hour. Try again later.';
   if (/rate limit|too many|429/i.test(msg)) return 'Too many attempts just now. Wait a minute and try again.';
   if (/signups? not allowed|disabled/i.test(msg)) return 'Sign-ups are disabled on this project — enable them in Supabase → Authentication → Sign In / Providers.';
   if (/relation .*dashboards.* does not exist|schema cache/i.test(msg)) return 'The database table is missing. Run supabase-setup.sql in your project\'s SQL editor.';
   if (/row-level security|permission denied|policy/i.test(msg)) return 'The security policies are not in place. Re-run supabase-setup.sql in your project.';
-  if (/failed to fetch|networkerror|load failed/i.test(msg)) return 'Could not reach the server. Check the project URL, and that you are online.';
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) return 'Could not reach the server. Check your connection and try again.';
   if (/invalid api key|jwt/i.test(msg)) return 'That anon key was not accepted. Copy it again from Project Settings → API.';
   return msg || 'Something went wrong talking to the server.';
 };

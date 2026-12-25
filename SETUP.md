@@ -78,8 +78,12 @@ Now every `git push` updates both your phone and your PC.
 On your PC: open the same URL in Chrome or Edge and use the **install icon** in the
 address bar to get it as a desktop app too.
 
-**Then, on both devices:** Settings → Account and sync → create an account on one, sign in
-with the same email on the other. That's it.
+**Then, on both devices:** the app opens on a sign-in screen. Create an account on one, sign
+in with the same email on the other. That's it — everything saves by itself from there.
+
+**Email sending:** Supabase's built-in sender only delivers to members of your Supabase
+team, about two emails an hour. Use your Supabase account's email for your own account.
+Before other people can sign up, add your own SMTP under **Authentication → Emails**.
 
 ---
 

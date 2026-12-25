@@ -3,11 +3,12 @@ import Icon from '../components/Icon';
 import { Page, Row, Section, Toggle, catVars } from '../components/ui';
 import { Pick, Text } from '../components/fields';
 import { CATEGORIES, CAT } from '../data/categories';
-import { cloudConfigured, configProblem, diagnose, signIn, signOut, signUp, supabase } from '../lib/cloud';
+import { changePassword, cloudConfigured, configProblem, diagnose, signOut } from '../lib/cloud';
 import { todayISO } from '../lib/dates';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
+import { AuthForm } from './Auth';
 import Connections from './Connections';
 
 const SECTIONS = [
@@ -215,9 +216,7 @@ function Data() {
 function Account() {
   const { sync, syncNow } = useStore();
   const { open, notify } = useOverlay();
-  const [mode, setMode] = useState('in');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { go } = useRoute();
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({});
@@ -234,33 +233,33 @@ function Account() {
     );
   }
 
-  const act = async (job) => {
-    setBusy(true); setMessage({});
-    try { setMessage({ ok: await job() }); } catch (err) { setMessage({ error: err.message }); }
-    setBusy(false);
-  };
-  const feedback = (
-    <>
-      {message.error && <p className="error" role="alert">{message.error}</p>}
-      {message.ok && <p className="ok">{message.ok}</p>}
-    </>
-  );
-
   if (sync.user) {
     return (
       <>
         <div className="card stack-s">
           <p>Signed in as <strong>{sync.user.email}</strong></p>
+          <p className="muted small">Everything you add is saved to your account by itself.</p>
           <p className="muted">{sync.status === 'syncing' ? 'Syncing…' : sync.message || 'Waiting for changes'}</p>
           <button className="btn block" disabled={sync.status === 'syncing'} onClick={syncNow}><Icon name="refresh" size={16} /> Sync now</button>
         </div>
-        <form className="card stack-s" onSubmit={(e) => { e.preventDefault(); act(async () => { const { error } = await supabase.auth.updateUser({ password: next }); if (error) throw error; setNext(''); return 'Password changed.'; }); }}>
+        <form className="card stack-s" onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true); setMessage({});
+          try { await changePassword(next); setNext(''); setMessage({ ok: 'Password changed.' }); } catch (err) { setMessage({ error: err.message }); }
+          setBusy(false);
+        }}>
           <Text label="New password" type="password" autoComplete="new-password" minLength={6} value={next} onChange={setNext} />
           <button className="btn block" disabled={busy || next.length < 6}>Change password</button>
-          {feedback}
+          {message.error && <p className="error" role="alert">{message.error}</p>}
+          {message.ok && <p className="ok">{message.ok}</p>}
         </form>
         <button className="btn danger-line block" onClick={() => open('confirm', {
-          title: 'Sign out?', label: 'Sign out', body: 'Your data stays on this device.', onConfirm: async () => { await signOut(); notify('Signed out', { mood: 'neutral' }); },
+          title: 'Sign out?', label: 'Sign out', body: 'Your entries stay saved. Sign in again to see them.',
+          onConfirm: async () => {
+            await syncNow();
+            try { await signOut(); go('home', {}, { replace: true }); }
+            catch (err) { notify('Could not sign out', { body: err.message, mood: 'confused' }); }
+          },
         })}>Sign out</button>
       </>
     );
@@ -268,21 +267,10 @@ function Account() {
 
   return (
     <>
-      <p className="muted">Optional. Sign in and your phone and computer stay up to date. Your data leaves this device only once you do this.</p>
-      <form className="card stack" onSubmit={(e) => {
-        e.preventDefault();
-        act(async () => {
-          if (mode === 'up') { const res = await signUp(email, password); return res.session ? 'Account created.' : 'Check your email to confirm, then sign in.'; }
-          await signIn(email, password);
-          return 'Signed in.';
-        });
-      }}>
-        <Text label="Email" type="email" required autoComplete="email" value={email} onChange={setEmail} />
-        <Text label="Password" type="password" required minLength={6} autoComplete={mode === 'up' ? 'new-password' : 'current-password'} value={password} onChange={setPassword} />
-        {feedback}
-        <button className="btn primary block" disabled={busy}>{busy ? 'Working…' : mode === 'up' ? 'Create account' : 'Sign in'}</button>
-        <button type="button" className="link" onClick={() => { setMode(mode === 'up' ? 'in' : 'up'); setMessage({}); }}>{mode === 'up' ? 'I already have an account' : 'Create an account instead'}</button>
-      </form>
+      <p className="muted">{sync.remembered
+        ? 'You are signed in on this device, but the server has not answered yet. Your entries are safe here. If this does not clear, sign in again.'
+        : 'Sign in and everything saves to your account by itself, on every device.'}</p>
+      <AuthForm />
       <button className="link" onClick={async () => setCheck(await diagnose())}>Test the connection</button>
       {check && <p className={check.ok ? 'ok' : 'error'}>{check.step}: {check.detail}</p>}
     </>

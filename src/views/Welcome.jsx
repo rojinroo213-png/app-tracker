@@ -5,7 +5,7 @@ import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
 
 export default function Welcome() {
-  const { profile, setProfile, loadSample } = useStore();
+  const { profile, setProfile, loadSample, sync } = useStore();
   const { route, go } = useRoute();
   const [picked, setPicked] = useState(profile.categories);
   const finish = (categories) => { setProfile({ onboarded: true, categories }); go('home', {}, { replace: true }); };
@@ -44,7 +44,7 @@ export default function Welcome() {
         <button className="btn primary block" onClick={() => go('areas')}>Get started</button>
         <button className="btn block" onClick={() => { loadSample(); go('home', {}, { replace: true }); }}>Look around with sample data</button>
         <button className="link" onClick={() => finish(profile.categories)}>Skip for now</button>
-        <button className="link" onClick={() => { setProfile({ onboarded: true }); go('settings', { section: 'account' }, { replace: true }); }}>I already have an account</button>
+        {!sync.user && <button className="link" onClick={() => { setProfile({ onboarded: true }); go('settings', { section: 'account' }, { replace: true }); }}>I already have an account</button>}
       </main>
     </div>
   );

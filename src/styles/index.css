@@ -458,6 +458,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .onboarding > main { padding-top: calc(32px + env(safe-area-inset-top)); padding-bottom: calc(32px + env(safe-area-inset-bottom)); max-width: 520px; }
 .onboarding.center > main { align-items: center; justify-content: center; text-align: center; }
 .onboarding h1 { font-size: 26px; font-weight: 800; }
+.auth-name { display: flex; justify-content: center; line-height: 0; }
+.auth-card { width: 100%; max-width: 400px; text-align: left; }
+.auth-card h2 { text-align: center; }
+.onboarding > main > .btn.block { max-width: 400px; align-self: center; }
 
 /* -------------------------------------------------- overlays */
 

@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Icon from './components/Icon';
 import Sheets, { MENU } from './components/Sheets';
 import { Logo, Wordmark } from './components/ui';
+import { cloudConfigured } from './lib/cloud';
 import { finishSpotify, readConnections, refreshGoogle, refreshSpotify } from './lib/connect';
 import { useReminders } from './lib/hooks';
 import { useOverlay } from './lib/overlay';
 import { useRoute } from './lib/router';
 import { useStore } from './lib/store';
+import Auth, { NewPassword, Splash } from './views/Auth';
 import Calendar from './views/Calendar';
 import Goals, { GoalDetail } from './views/Goals';
 import History from './views/History';
@@ -34,6 +36,8 @@ export default function App() {
   const { profile } = store;
   const { route, go } = useRoute();
   const { open, notify } = useOverlay();
+  const [offline, setOffline] = useState(false);
+  const [dontWait, setDontWait] = useState(false);
   useTheme(profile);
   useReminders(store.tasks, store.events, profile.notify.reminders);
 
@@ -47,6 +51,22 @@ export default function App() {
       .catch((err) => notify('Spotify did not connect', { body: err.message, mood: 'confused' }));
     ['calendar', 'gmail'].forEach((k) => refreshGoogle(k).catch(() => {}));
   }, []);
+
+  // With sync switched on, the account comes first. Sample data is the one way past it.
+  const { sync } = store;
+  if (cloudConfigured && !store.isDemo) {
+    // A device that has signed in before opens straight away, with or without a connection.
+    if (!sync.ready && !sync.remembered) return <Splash />;
+    if (!sync.user && !sync.remembered && !offline) return <><Auth onOffline={() => setOffline(true)} /><Toast /></>;
+    if (sync.user && sync.recovering) return <><NewPassword onDone={store.endRecovery} /><Toast /></>;
+    // A new device waits for the account before deciding whether this person is new.
+    if (sync.user && !profile.onboarded && !dontWait) {
+      const failed = sync.status === 'error' || sync.status === 'offline';
+      if (failed || !sync.synced) {
+        return <Splash message={failed ? sync.message : 'Getting your things…'} onRetry={failed ? store.syncNow : null} onSkip={failed ? () => setDontWait(true) : null} />;
+      }
+    }
+  }
 
   const welcome = route.view === 'welcome' || route.view === 'areas' || (!profile.onboarded && route.view !== 'settings');
   if (welcome) return <><Welcome /><Toast /></>;
