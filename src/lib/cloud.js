@@ -53,7 +53,7 @@ const linkParams = (() => {
   return params;
 })();
 
-export const emailLink = linkParams && { type: linkParams.get('type'), error: linkParams.get('error_description') };
+export const emailLink = linkParams && { type: linkParams.get('type'), error: linkParams.get('error_description'), code: linkParams.get('error_code') };
 
 export const supabase = cloudConfigured
   ? createClient(url, anonKey, {
@@ -88,6 +88,25 @@ export async function signIn(email, password) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw new Error(friendly(error.message));
   return data;
+}
+
+/** Whether Google sign-in has been switched on for this Supabase project. */
+export async function googleEnabled() {
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
+    return Boolean((await res.json()).external?.google);
+  } catch {
+    return false;
+  }
+}
+
+/** Leaves for Google and comes back signed in, the same way an email link does. */
+export async function signInWithGoogle() {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } },
+  });
+  if (error) throw new Error(friendly(error.message));
 }
 
 export async function signOut() {

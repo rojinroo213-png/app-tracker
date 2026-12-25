@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import Icon from './Icon';
 import { Field } from './ui';
 import { fmtDur, sleepMinutes } from '../data/categories';
@@ -7,6 +8,23 @@ const clean = (v) => v.replace(',', '.').replace(/[^\d.]/g, '');
 export const Text = ({ label, value, onChange, half, ...rest }) => (
   <Field label={label} half={half}><input value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} /></Field>
 );
+
+/** A password box with a button to show or hide what was typed. */
+export function Password({ label, value, onChange, ...rest }) {
+  const [shown, setShown] = useState(false);
+  const id = useId();
+  return (
+    <div className="field">
+      <span><label htmlFor={id}>{label}</label></span>
+      <div className="input-unit input-eye">
+        <input id={id} type={shown ? 'text' : 'password'} value={value ?? ''} onChange={(e) => onChange(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} {...rest} />
+        <button type="button" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onClick={() => setShown(!shown)}>
+          <Icon name={shown ? 'eyeOff' : 'eye'} size={20} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export const Area = ({ label, value, onChange, ...rest }) => (
   <Field label={label}><textarea rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} /></Field>

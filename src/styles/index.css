@@ -253,6 +253,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .input-unit:focus-within { border-color: var(--accent); }
 .input-unit input:not([type='file']) { border: 0; padding: 10px 0; background: none; }
 .input-unit i { font-style: normal; font-size: 13px; color: var(--muted); }
+.input-eye { padding-right: 3px; }
+.input-eye > button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; color: var(--muted); }
+.or { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.btn.google { border: 1.5px solid var(--line); box-shadow: none; gap: 10px; }
 .input-icon { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); color: var(--muted); }
 .input-icon input:not([type='file']) { border: 0; background: none; padding-inline: 0; }
 .rating { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }

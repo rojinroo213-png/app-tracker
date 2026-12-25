@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Page, Row, Section, Toggle, catVars } from '../components/ui';
-import { Pick, Text } from '../components/fields';
+import { Password, Pick, Text } from '../components/fields';
 import { CATEGORIES, CAT } from '../data/categories';
 import { changePassword, cloudConfigured, configProblem, diagnose, signOut } from '../lib/cloud';
 import { todayISO } from '../lib/dates';
@@ -248,7 +248,7 @@ function Account() {
           try { await changePassword(next); setNext(''); setMessage({ ok: 'Password changed.' }); } catch (err) { setMessage({ error: err.message }); }
           setBusy(false);
         }}>
-          <Text label="New password" type="password" autoComplete="new-password" minLength={6} value={next} onChange={setNext} />
+          <Password label="New password" autoComplete="new-password" minLength={6} value={next} onChange={setNext} />
           <button className="btn block" disabled={busy || next.length < 6}>Change password</button>
           {message.error && <p className="error" role="alert">{message.error}</p>}
           {message.ok && <p className="ok">{message.ok}</p>}
