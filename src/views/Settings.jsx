@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Page, Row, Section, Toggle, catVars } from '../components/ui';
+import CityPicker from '../components/CityPicker';
 import { Password, Pick, Text } from '../components/fields';
 import { CATEGORIES, CAT } from '../data/categories';
 import { changePassword, cloudConfigured, configProblem, diagnose, signOut } from '../lib/cloud';
@@ -17,7 +18,7 @@ const SECTIONS = [
   ['connections', 'link', 'Connections', 'Calendar, Gmail, Spotify, Health, Goodreads', 'health'],
   ['appearance', 'sun', 'Appearance', 'Light or dark', 'books'],
   ['hours', 'clock', 'Working hours', 'Used to find free time', 'food'],
-  ['prefs', 'settings', 'Preferences', 'Units, week start, categories', 'finance'],
+  ['prefs', 'settings', 'Preferences', 'Units, week start, your categories', 'finance'],
   ['data', 'download', 'Data and export', 'Back up, import, sample data', 'social'],
   ['account', 'refresh', 'Account and sync', 'Use Buddy on phone and computer', 'home'],
 ];
@@ -60,8 +61,20 @@ function ProfileSettings() {
   const { notify } = useOverlay();
   const [name, setName] = useState(profile.name);
   const [city, setCity] = useState(profile.city);
+  const [place, setPlace] = useState(profile.place ?? null);
+  const [search, setSearch] = useState('idle');
+  const typed = city.trim();
+  const chosen = place && place.name === typed ? place : null;
+  // A new city has to come from the list, unless the list cannot be reached.
+  const unpicked = Boolean(typed) && typed !== profile.city && !chosen && search !== 'offline';
+  const save = (e) => {
+    e.preventDefault();
+    if (unpicked) return;
+    setProfile({ name: name.trim(), city: typed, place: chosen });
+    notify('Profile saved');
+  };
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); setProfile({ name: name.trim(), city: city.trim() }); notify('Profile saved'); }}>
+    <form className="stack" onSubmit={save}>
       <div className="profile-head">
         <img className="avatar" src={profile.photo || '/mascot/happy.webp'} alt="" width="110" height="110" />
         <div className="row">
@@ -71,9 +84,10 @@ function ProfileSettings() {
       </div>
       <Text label="Name" value={name} onChange={setName} autoComplete="given-name" />
       <p className="muted small">Home greets you with “Good morning{name.trim() ? `, ${name.trim()}` : ''}.”</p>
-      <Text label="City for weather" value={city} onChange={setCity} placeholder="Your city" />
-      <p className="muted small">The city name is sent to open-meteo.com to fetch the temperature. Leave it empty to turn weather off.</p>
-      <button className="btn primary block" type="submit">Save</button>
+      <CityPicker value={city} picked={chosen} onChange={setCity} onState={setSearch} onPick={(p) => { setCity(p.name); setPlace(p); }} />
+      <p className="muted small">What you type here is sent to open-meteo.com to find your city and its temperature. Leave it empty to turn weather off.</p>
+      <button className="btn primary block" type="submit" disabled={unpicked}>Save</button>
+      {unpicked && <p className="hint" role="status">Choose your city from the list.</p>}
     </form>
   );
 }
@@ -136,7 +150,8 @@ function Hours() {
 }
 
 function Preferences() {
-  const { profile, setProfile } = useStore();
+  const { profile, setProfile, categories } = useStore();
+  const { open } = useOverlay();
   const bind = (key) => ({ required: true, value: profile[key], onChange: (v) => setProfile({ [key]: v }) });
   const flip = (id) => {
     const list = profile.categories.includes(id) ? profile.categories.filter((c) => c !== id) : [...profile.categories, id];
@@ -149,8 +164,16 @@ function Preferences() {
       <Pick label="Currency" options={[['€', '€'], ['$', '$'], ['£', '£']]} {...bind('currency')} />
       <Pick label="Time format" options={[['24', '24 h'], ['12', '12 h']]} {...bind('timeFormat')} />
       <div className="field"><span>What you track</span>
-        <div className="chips wrap">{CATEGORIES.map((c) => <button type="button" key={c.id} className="coloured" style={catVars(c.id)} aria-pressed={profile.categories.includes(c.id)} onClick={() => flip(c.id)}>{c.short || c.name}</button>)}</div>
+        <div className="chips wrap">{CATEGORIES.filter((c) => !c.custom).map((c) => <button type="button" key={c.id} className="coloured" style={catVars(c.id)} aria-pressed={profile.categories.includes(c.id)} onClick={() => flip(c.id)}>{c.short || c.name}</button>)}</div>
       </div>
+      <Section title="Your own categories">
+        {categories.length > 0 && (
+          <div className="card flush list">
+            {categories.map((c) => <Row key={c.id} cat={c.id} title={c.name} sub={c.archived ? 'Removed. Tap to bring it back.' : 'Tap to edit'} onClick={() => open('category', { id: c.id })} />)}
+          </div>
+        )}
+        <button className="btn block" onClick={() => open('category')}>New category</button>
+      </Section>
     </>
   );
 }

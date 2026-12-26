@@ -6,6 +6,7 @@ import { AppHeader, Art, Badge, Bar, CatIcon, Check, Mascot, Priority, Row, catV
 import { fmtWeight } from '../data/categories';
 import { addDays, parse, startOfMonth, dateRange, weekStart } from '../lib/dates';
 import { useExternalEvents, useNow, useWeather } from '../lib/hooks';
+import { habitStats, useChecks } from '../lib/habits';
 import { clock, dayItems, goalStatus, isDone, shortDay, tasksOn, toggleDone, occursOn, overdue } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
@@ -75,7 +76,7 @@ const sky = (code) => (code === 0 ? 'Clear' : code <= 3 ? 'Cloudy' : code <= 48 
 function WeatherCard() {
   const { profile } = useStore();
   const { go } = useRoute();
-  const w = useWeather(profile.city);
+  const w = useWeather(profile.city, profile.place);
   return (
     <button className="card mini wash-sky" onClick={() => go('settings', { section: 'profile' })}>
       <span className="temp"><Icon name={w.status === 'ok' && w.code > 1 ? 'cloud' : new Date().getHours() < 6 || new Date().getHours() >= 19 ? 'moon' : 'sun'} size={20} />{w.status === 'ok' ? `${w.temp}°C` : '—'}</span>
@@ -216,17 +217,12 @@ function Upcoming() {
   );
 }
 
-function useChecks() {
-  const store = useStore();
-  const isOn = (id, date) => store.checks.some((c) => c.checkinId === id && c.date === date && c.done);
-  const flip = (id, date) => store.save('checks', { id: `${id}_${date}`, checkinId: id, date, done: !isOn(id, date) });
-  return [isOn, flip];
-}
-
 function Checkins() {
-  const { checkins, today } = useStore();
+  const store = useStore();
+  const { checkins, today } = store;
   const { open } = useOverlay();
-  const [isOn, flip] = useChecks();
+  const { go } = useRoute();
+  const { isOn, flip } = useChecks(store);
   const [shown, setShown] = useState(true);
   return (
     <div className="card flush fold">
@@ -236,11 +232,17 @@ function Checkins() {
           {checkins.map((c) => (
             <div key={c.id} className="check-row">
               <Check on={isOn(c.id, today)} onClick={() => flip(c.id, today)} label={c.title} />
-              <Badge cat={c.cat} />
-              <span>{c.title}</span>
+              <button className="check-open" onClick={() => go('habit', { id: c.id })}>
+                <Badge cat={c.cat} />
+                <span className="grow">{c.title}</span>
+                <Icon name="chevron" size={14} className="muted" />
+              </button>
             </div>
           ))}
-          <button className="add-row inline as-button" onClick={() => open('checkin')}><Icon name="plus" /> {checkins.length ? 'Add or remove' : 'Add records'}</button>
+          <div className="split add-row inline">
+            <button className="add-row as-button" onClick={() => open('checkin')}><Icon name="plus" /> New habit</button>
+            {checkins.length > 0 && <button className="link" onClick={() => go('habits')}>All habits</button>}
+          </div>
         </>
       )}
     </div>
@@ -269,21 +271,16 @@ function Goals() {
 }
 
 function Habits() {
-  const { checkins, checks, today } = useStore();
-  const [isOn, flip] = useChecks();
+  const store = useStore();
+  const { checkins, checks, today } = store;
+  const { go } = useRoute();
+  const { isOn, flip } = useChecks(store);
   if (!checkins.length) return null;
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i));
-  const streakOf = (id) => {
-    const days = new Set(checks.filter((c) => c.checkinId === id && c.done).map((c) => c.date));
-    let d = days.has(today) ? today : addDays(today, -1);
-    let n = 0;
-    while (days.has(d)) { n += 1; d = addDays(d, -1); }
-    return n;
-  };
-  const best = Math.max(...checkins.map((c) => streakOf(c.id)));
+  const best = Math.max(...checkins.map((c) => habitStats(checks, c.id, today).current));
   return (
     <section className="section">
-      <div className="section-head"><h2>Habits</h2></div>
+      <div className="section-head"><h2>Habits</h2><button className="link" onClick={() => go('habits')}>Open</button></div>
       <div className="card habits">
         <div className="habit-row head">
           <span>Habit</span>
@@ -291,7 +288,7 @@ function Habits() {
         </div>
         {checkins.slice(0, 6).map((c) => (
           <div key={c.id} className="habit-row">
-            <span className="name">{c.title}</span>
+            <button className="name" onClick={() => go('habit', { id: c.id })}>{c.title}</button>
             {week.map((d) => {
               if (d > today) return <span key={d} className="cell future" />;
               const on = isOn(c.id, d);

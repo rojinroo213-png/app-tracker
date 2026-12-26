@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Bars, Breakdown } from '../components/charts';
 import { Art, Bar, Chips, Empty, Page, Row, Section, Segmented, Summary, catVars } from '../components/ui';
-import { CAT, CATEGORIES, fmtDur, fmtWeight } from '../data/categories';
+import { CAT, CATEGORIES, fmtDur, fmtWeight, tracked as trackedCategories } from '../data/categories';
 import { MONTHS, addDays, addMonths, dateRange, endOfMonth, parse, startOfMonth, weekStart } from '../lib/dates';
 import { useConnections } from '../lib/hooks';
 import { SPANS, between, buckets, goalStatus, isDone, measure, patterns, series, shortDay, tasksOn } from '../lib/model';
@@ -23,7 +23,7 @@ export default function Insights() {
   const total = sum(from, today, 0);
   const done = sum(from, today, 1);
   const inRange = between(logs, from, today);
-  const tracked = inRange.filter((l) => l.cat !== 'sleep').reduce((a, l) => a + (Number(l.data.minutes) || 0), 0);
+  const spent = inRange.filter((l) => l.cat !== 'sleep').reduce((a, l) => a + (Number(l.data.minutes) || 0), 0);
   const focused = between(sessions, from, today).reduce((a, s) => a + s.minutes, 0);
 
   const blocks = period === 'week'
@@ -37,11 +37,14 @@ export default function Insights() {
   });
   const max = Math.max(1, ...pairs.map((p) => p[1]));
 
-  const byArea = CATEGORIES.filter((c) => c.id !== 'sleep')
+  const byArea = Object.values(CAT).filter((c) => c.id !== 'sleep')
     .map((c) => [c.short || c.name, inRange.filter((l) => l.cat === c.id).reduce((a, l) => a + (Number(l.data.minutes) || 0), 0), c.id, () => go('insight', { cat: c.id })])
     .filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]);
   const found = patterns(logs);
-  const fresh = !logs.length && !tasks.length;
+  const fresh = !logs.length && !tasks.length && !goals.length;
+  // A category with a goal or entries always has its place here, tracked or not.
+  const used = new Set([...goals.map((g) => g.cat), ...logs.map((l) => l.cat)]);
+  const areas = CATEGORIES.filter((c) => used.has(c.id) || trackedCategories(profile).includes(c));
 
   return (
     <Page tint="lilac" title="Insights" sub="See how your life is changing.">
@@ -51,7 +54,7 @@ export default function Insights() {
       ) : (
         <>
           <div className="stats">
-            {[[done, 'Tasks completed'], [total ? `${Math.round((done / total) * 100)}%` : '—', 'Completion rate'], [fmtDur(tracked), 'Time tracked'], [fmtDur(focused), 'Focused time']].map(([v, l]) => (
+            {[[done, 'Tasks completed'], [total ? `${Math.round((done / total) * 100)}%` : '—', 'Completion rate'], [fmtDur(spent), 'Time tracked'], [fmtDur(focused), 'Focused time']].map(([v, l]) => (
               <div key={l} className="card stat left wash-lilac"><strong>{v}</strong><span>{l}</span></div>
             ))}
           </div>
@@ -82,11 +85,11 @@ export default function Insights() {
               {goals.length > 0 && (
                 <Section title="Goal progress" action="All goals" onAction={() => go('goals')}>
                   <div className="card">
-                    {goals.slice(0, 4).map((g) => {
+                    {goals.map((g) => {
                       const s = goalStatus(g, logs, today);
                       return (
                         <button key={g.id} className="goal-line" onClick={() => go('goal', { id: g.id })}>
-                          <span className="split"><strong>{g.title}</strong><small>{s.pct}%</small></span>
+                          <span className="split"><strong>{g.title}</strong><small>{CAT[g.cat]?.short || CAT[g.cat]?.name} · {s.pct}%</small></span>
                           <Bar pct={s.pct} cat={g.cat} />
                         </button>
                       );
@@ -108,13 +111,21 @@ export default function Insights() {
       )}
       <Section title="All areas">
         <div className="areas">
-          {CATEGORIES.filter((c) => profile.categories.includes(c.id)).map((c) => (
-            <button key={c.id} className="card area" style={catVars(c.id)} onClick={() => go('insight', { cat: c.id })}>
-              <Art name={c.id} size={72} />
-              <strong>{c.short || c.name}</strong>
-              <small>{logs.filter((l) => l.cat === c.id).length} entries</small>
-            </button>
-          ))}
+          {areas.map((c) => {
+            const entries = logs.filter((l) => l.cat === c.id).length;
+            const aims = goals.filter((g) => g.cat === c.id).length;
+            return (
+              <button key={c.id} className="card area" style={catVars(c.id)} onClick={() => go('insight', { cat: c.id })}>
+                <Art name={c.id} size={72} />
+                <strong>{c.short || c.name}</strong>
+                <small>{aims ? `${aims} goal${aims > 1 ? 's' : ''} · ` : ''}{entries} entr{entries === 1 ? 'y' : 'ies'}</small>
+              </button>
+            );
+          })}
+          <button className="card area new" onClick={() => open('category')}>
+            <span className="art icon-art" style={{ width: 72, height: 72 }}><Icon name="plus" size={30} /></span>
+            <strong>New category</strong>
+          </button>
         </div>
       </Section>
     </Page>
@@ -162,6 +173,18 @@ function Detail({ category: c, go }) {
   const week = between(all, addDays(today, -6), today);
   const headline = measure([...week].sort((a, b) => a.date.localeCompare(b.date)), c.metrics[0][1], c.metrics[0][2]);
   const linked = goals.filter((g) => g.cat === c.id);
+  const goalCards = linked.map((g) => {
+    const s = goalStatus(g, logs, today);
+    return (
+      <button key={g.id} className="card goal-line" onClick={() => go('goal', { id: g.id })}>
+        <span className="split"><strong>{g.title}</strong><small>{s.value.toLocaleString()} of {s.target.toLocaleString()} {g.unit === '€' ? profile.currency : g.unit}</small></span>
+        <Bar pct={s.pct} cat={c.id} />
+        <small>{s.note}</small>
+      </button>
+    );
+  });
+  const chips = CATEGORIES.filter((x) => trackedCategories(profile).includes(x) || x.id === c.id || goals.some((g) => g.cat === x.id));
+  if (!chips.includes(c)) chips.push(c);
   const counts = current.reduce((m, l) => { const g = l.data[c.group]; if (g) m[g] = (m[g] || 0) + (c.id === 'finance' ? (l.data.type === 'Expense' ? Number(l.data.amount) || 0 : 0) : 1); return m; }, {});
   const rows = Object.entries(counts).filter((r) => r[1]).sort((a, b) => b[1] - a[1]);
 
@@ -178,7 +201,7 @@ function Detail({ category: c, go }) {
   return (
     <Page tint={c.tint} back="insights" title={c.name} wide>
       <Chips coloured value={c.id} onChange={(id) => go('insight', { cat: id }, { replace: true })}
-        options={CATEGORIES.filter((x) => profile.categories.includes(x.id) || x.id === c.id).map((x) => [x.id, x.short || x.name])} />
+        options={chips.map((x) => [x.id, x.short || x.name])} />
       <div className="card banner" style={catVars(c.id)}>
         <div>
           <p className="eyebrow">Last 7 days</p>
@@ -190,6 +213,12 @@ function Detail({ category: c, go }) {
 
       {c.id === 'books' && <Reading />}
       {c.id === 'podcast' && <Listening />}
+
+      <Section title="Goals" action="Set a goal" onAction={() => open('goal', { cat: c.id })}>
+        {linked.length ? goalCards : (
+          <div className="card flush"><Row cat={c.id} icon="target" title={`Set a ${c.name.toLowerCase()} goal`} sub="Buddy tracks the pace for you" onClick={() => open('goal', { cat: c.id })} /></div>
+        )}
+      </Section>
 
       {!all.length ? (
         <Empty art={c.id} tint={c.tint} title="No data to chart yet" body="Your first entry starts the chart." button={c.log} onClick={() => open('log', { cat: c.id })} />
@@ -227,15 +256,6 @@ function Detail({ category: c, go }) {
                   <Breakdown rows={rows} cat={c.id} format={(v) => (c.id === 'finance' ? `${profile.currency}${v.toLocaleString()}` : `${v}×`)} />
                 </div>
               )}
-              {linked.map((g) => {
-                const s = goalStatus(g, logs, today);
-                return (
-                  <button key={g.id} className="card goal-line" onClick={() => go('goal', { id: g.id })}>
-                    <span className="split"><strong>{g.title}</strong><small>{s.value.toLocaleString()} of {s.target.toLocaleString()}</small></span>
-                    <Bar pct={s.pct} cat={c.id} />
-                  </button>
-                );
-              })}
             </div>
           </div>
         </>

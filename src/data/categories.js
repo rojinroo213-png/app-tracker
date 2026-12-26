@@ -1,6 +1,6 @@
 /**
- * The eleven life categories, and what each log form asks for.
- * Colours live in CSS as --cat-<id>-{fill,soft,mid,deep}.
+ * The eleven built-in life categories, plus the ones a person adds, and what each log form asks for.
+ * Colours live in CSS as --cat-<name>-{fill,soft,mid,deep}.
  */
 
 const rating = (key, label, low, high) => ({ key, label, type: 'rating', anchors: [low, high] });
@@ -20,7 +20,7 @@ export const fmtDur = (min) => {
 
 const join = (...parts) => parts.filter(Boolean).join(' · ');
 
-export const CATEGORIES = [
+const BUILT_IN = [
   {
     id: 'social', name: 'Social', icon: 'social', tint: 'pink', log: 'Log social time',
     fields: [
@@ -219,7 +219,54 @@ export const CATEGORIES = [
   },
 ];
 
-export const CAT = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+/* -------------------------------------------- categories people add */
+
+/** Colours a new category can take, each with the page tint that suits it. */
+export const COLOURS = {
+  social: 'pink', food: 'pink', berry: 'pink', books: 'peach', podcast: 'peach', home: 'peach', learning: 'peach',
+  health: 'mint', teal: 'mint', finance: 'sky', work: 'sky', slate: 'sky', sleep: 'lilac', sport: 'lilac',
+};
+
+const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+function custom(record) {
+  const { id, name, unit = '', types = [], icon = 'sparkle', color = 'slate', archived } = record;
+  return {
+    id, name, icon, color, unit, record, custom: true, archived: Boolean(archived),
+    tint: COLOURS[color] ?? 'sky', log: `Log ${name.toLowerCase()}`,
+    fields: [
+      text('what', 'What did you do?', 'A few words'),
+      ...(types.length ? [chips('type', 'Type', types)] : []),
+      dur('minutes', 'Time spent'),
+      num('count', unit ? capital(unit) : 'How many', unit),
+      rating('rating', 'How did it go?', 'Rough', 'Great'),
+    ],
+    title: (d) => d.what || d.type || name,
+    detail: (d) => join(d.type, d.count && `${d.count} ${unit}`.trim()),
+    value: (d) => (d.minutes ? fmtDur(d.minutes) : d.count ? `${d.count} ${unit}`.trim() : ''),
+    metrics: [['Hours', 'minutes', 'hours'], ['Sessions', null, 'count'], [unit ? capital(unit) : 'Count', 'count', 'sum'], ['Rating', 'rating', 'avg']],
+    group: types.length ? 'type' : 'what',
+  };
+}
+
+/** Categories offered in lists. `CAT` also knows removed ones, so old entries keep their name and colour. */
+export const CATEGORIES = [...BUILT_IN];
+export const CAT = Object.fromEntries(BUILT_IN.map((c) => [c.id, c]));
+
+export function registerCategories(records = [], usedIds = []) {
+  Object.keys(CAT).forEach((id) => { if (CAT[id].custom) delete CAT[id]; });
+  CATEGORIES.length = BUILT_IN.length;
+  records.forEach((r) => {
+    if (CAT[r.id]) return;
+    CAT[r.id] = custom(r);
+    if (!r.archived && !r.deletedAt) CATEGORIES.push(CAT[r.id]);
+  });
+  // An entry whose category has not arrived from another device yet must still display.
+  usedIds.forEach((id) => { if (id && !CAT[id]) CAT[id] = custom({ id, name: 'Other', archived: true }); });
+}
+
+/** The categories this person tracks. */
+export const tracked = (profile) => CATEGORIES.filter((c) => c.custom || profile.categories.includes(c.id));
 
 export function fmtWeight(kg, profile) {
   const v = Number(kg);

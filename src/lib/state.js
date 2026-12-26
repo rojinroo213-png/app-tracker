@@ -5,7 +5,7 @@ import { fromV3 } from './upgrade';
 export const KEY = 'buddy:v4';
 export const OLD_KEY = 'life-dashboard:v3'; // left untouched, as a safety copy
 
-export const COLLECTIONS = ['logs', 'tasks', 'events', 'projects', 'goals', 'notes', 'sessions', 'checkins', 'checks'];
+export const COLLECTIONS = ['logs', 'tasks', 'events', 'projects', 'goals', 'notes', 'sessions', 'checkins', 'checks', 'categories'];
 
 export const uid = (p = 'id') => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const nowISO = () => new Date().toISOString();

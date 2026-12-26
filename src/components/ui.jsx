@@ -5,18 +5,22 @@ import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
 
-export const catVars = (id) => ({
-  '--c-fill': `var(--cat-${id}-fill)`, '--c-soft': `var(--cat-${id}-soft)`,
-  '--c-mid': `var(--cat-${id}-mid)`, '--c-deep': `var(--cat-${id}-deep)`,
-});
+export const catVars = (id) => {
+  const name = CAT[id]?.color ?? id;
+  return {
+    '--c-fill': `var(--cat-${name}-fill)`, '--c-soft': `var(--cat-${name}-soft)`,
+    '--c-mid': `var(--cat-${name}-mid)`, '--c-deep': `var(--cat-${name}-deep)`,
+  };
+};
 
 export const Mascot = ({ mood = 'hello', size = 140, className = '' }) => (
   <img className={`mascot ${className}`} src={`/mascot/${mood}.webp`} width={size} height={size} alt="" />
 );
 
+/** A category's picture: artwork for the built-in ones, the chosen icon for added ones. */
 export const Art = ({ name, size = 108 }) => (
-  <span className="art" style={{ width: size, height: size, ...catVars(name === 'day' ? 'home' : name) }}>
-    <img src={`/art/${name}.webp`} alt="" />
+  <span className={`art${CAT[name]?.custom ? ' icon-art' : ''}`} style={{ width: size, height: size, ...catVars(name === 'day' ? 'home' : name) }}>
+    {CAT[name]?.custom ? <Icon name={CAT[name].icon} size={Math.round(size * 0.46)} /> : <img src={`/art/${name}.webp`} alt="" />}
   </span>
 );
 
@@ -83,13 +87,24 @@ export const Segmented = ({ options, value, onChange }) => (
   </div>
 );
 
-export const Chips = ({ options, value, onChange, coloured, wrap }) => (
-  <div className={`chips${wrap ? ' wrap' : ''}`}>
-    {options.map(([id, label]) => (
-      <button key={id} type="button" aria-pressed={value === id} className={coloured && CAT[id] ? 'coloured' : ''} style={coloured && CAT[id] ? catVars(id) : undefined} onClick={() => onChange(id)}>{label}</button>
-    ))}
-  </div>
-);
+export function Chips({ options, value, onChange, coloured, wrap }) {
+  const row = useRef(null);
+  // In a single scrolling row, keep the chosen chip where it can be seen.
+  useEffect(() => {
+    const box = row.current;
+    const on = box?.querySelector('[aria-pressed="true"]');
+    if (!on || wrap) return;
+    const at = on.getBoundingClientRect().left - box.getBoundingClientRect().left;
+    if (at < 0 || at + on.offsetWidth > box.clientWidth) box.scrollLeft += at - (box.clientWidth - on.offsetWidth) / 2;
+  }, [value, wrap]);
+  return (
+    <div className={`chips${wrap ? ' wrap' : ''}`} ref={row}>
+      {options.map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={value === id} className={coloured && CAT[id] ? 'coloured' : ''} style={coloured && CAT[id] ? catVars(id) : undefined} onClick={() => onChange(id)}>{label}</button>
+      ))}
+    </div>
+  );
+}
 
 export const Summary = ({ items }) => (
   <div className="summary">
@@ -129,7 +144,7 @@ export const Bar = ({ pct, cat }) => (
 );
 
 export const Check = ({ on, missed, onClick, label }) => (
-  <button className={`check${missed && !on ? ' missed' : ''}`} aria-pressed={on} aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}>
+  <button type="button" className={`check${missed && !on ? ' missed' : ''}`} aria-pressed={on} aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}>
     {on ? <Icon name="check" size={14} /> : missed && <Icon name="close" size={12} />}
   </button>
 );
@@ -185,6 +200,12 @@ export function Sheet({ title, onClose, children, tint = 'sky', art }) {
   );
 }
 
-export const Field = ({ label, children, half }) => (
-  <label className={`field${half ? ' half' : ''}`}>{label && <span>{label}</span>}{children}</label>
+export const Need = () => <b className="need" aria-hidden="true">*</b>;
+
+export const Field = ({ label, children, half, needed, filled }) => (
+  <label className={`field${half ? ' half' : ''}`} data-filled={filled || undefined}>
+    {label && <span>{label}{needed && <Need />}</span>}
+    {children}
+    {needed && <small className="need-msg">This one is needed.</small>}
+  </label>
 );

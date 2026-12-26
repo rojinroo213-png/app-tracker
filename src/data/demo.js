@@ -56,6 +56,7 @@ export function buildDemo(today, keep) {
   goal('Read 12 books', 'books', 12, 'books', 'long', { initial: 9 });
   goal('Save €5,000', 'finance', 5000, '€', 'long', { initial: 2320 });
   goal('Train 3 times', 'sport', 3, 'times', 'week', { type: 'times' });
+  goal('Study Italian for 20 hours', 'learning', 20, 'hours', 'long');
   goal('Spend under €900', 'finance', 900, '€', 'month', { type: 'under' });
 
   s.checkins = [['Drink 2 L of water', 'food'], ['Log weight', 'health'], ['Meditation', 'health']].map(([title, cat], i) => stamp({ id: `demo_c${i}`, title, cat }));

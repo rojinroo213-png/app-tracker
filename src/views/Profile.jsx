@@ -6,7 +6,7 @@ import { useStore } from '../lib/store';
 
 const LINKS = [
   ['goals', 'target', 'Goals', 'books'], ['projects', 'folder', 'Projects and areas', 'sport'], ['tasks', 'check', 'Tasks', 'work'],
-  ['planning', 'clock', 'Planning', 'social'], ['calendar', 'calendar', 'Calendar', 'health'], ['notifications', 'bell', 'Notifications', 'food'],
+  ['habits', 'repeat', 'Habits', 'home'], ['planning', 'clock', 'Planning', 'social'], ['calendar', 'calendar', 'Calendar', 'health'], ['notifications', 'bell', 'Notifications', 'food'],
   ['settings', 'settings', 'Settings', 'finance'],
 ];
 

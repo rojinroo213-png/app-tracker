@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Art, Bar, Check, Empty, Page, Row, Section, Segmented, Summary, catVars } from '../components/ui';
-import { CAT, CATEGORIES } from '../data/categories';
+import { CAT, tracked } from '../data/categories';
 import { addDays } from '../lib/dates';
 import { daysBetween, goalStatus, shortDay } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
@@ -56,7 +56,7 @@ export default function Projects() {
         <Empty mood="mindblown" tint="lilac" title="No projects yet" body="Take something big and break it into small steps." button="Create a project" onClick={() => open('project')} />
       )) : (
         <div className="areas">
-          {CATEGORIES.filter((c) => profile.categories.includes(c.id)).map((c) => (
+          {tracked(profile).map((c) => (
             <button key={c.id} className="card area" style={catVars(c.id)} onClick={() => go('insight', { cat: c.id })}>
               <Art name={c.id} size={76} />
               <strong>{c.short || c.name}</strong>

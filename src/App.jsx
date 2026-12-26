@@ -11,6 +11,7 @@ import { useStore } from './lib/store';
 import Auth, { NewPassword, Splash } from './views/Auth';
 import Calendar from './views/Calendar';
 import Goals, { GoalDetail } from './views/Goals';
+import Habits, { HabitDetail } from './views/Habits';
 import History from './views/History';
 import Home from './views/Home';
 import Insights, { CategoryInsight } from './views/Insights';
@@ -25,11 +26,11 @@ import Welcome from './views/Welcome';
 const VIEWS = {
   home: Home, history: History, calendar: Calendar, tasks: Tasks, task: TaskDetail, event: EventDetail, planning: Planning,
   projects: Projects, project: ProjectDetail, goals: Goals, goal: GoalDetail, insights: Insights, insight: CategoryInsight,
-  notifications: Notifications, profile: Profile, settings: Settings,
+  notifications: Notifications, profile: Profile, settings: Settings, habits: Habits, habit: HabitDetail,
 };
 
 /** Which navigation item stays lit for each screen. */
-const SECTION = { task: 'tasks', event: 'calendar', project: 'projects', goal: 'goals', insight: 'insights' };
+const SECTION = { task: 'tasks', event: 'calendar', project: 'projects', goal: 'goals', insight: 'insights', habit: 'habits' };
 
 export default function App() {
   const store = useStore();

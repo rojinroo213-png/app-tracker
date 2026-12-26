@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Check, Empty, Mascot, Page, Row, Section, Segmented, Summary, catVars } from '../components/ui';
-import { fmtDur } from '../data/categories';
+import { CATEGORIES, fmtDur } from '../data/categories';
+import { Duration } from '../components/fields';
 import { useExternalEvents, useNow } from '../lib/hooks';
 import { clock, dayItems, freeSlots, isDone, isSkipped, overdue, tasksOn, toMin, toTime } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
@@ -62,7 +63,7 @@ function Schedule({ setTab }) {
       </div>
       {waiting.length > 0 && (
         <Section title="Not scheduled yet" action="Plan my day" onAction={() => setTab('plan')}>
-          <div className="card flush list">{waiting.map((t) => <Row key={t.id} cat={t.cat} title={t.title} sub={`${t.duration || 30} min`} onClick={() => go('task', { id: t.id })} />)}</div>
+          <div className="card flush list">{waiting.map((t) => <Row key={t.id} cat={t.cat} title={t.title} sub={fmtDur(t.duration || 30)} onClick={() => go('task', { id: t.id })} />)}</div>
         </Section>
       )}
       <button className="btn primary block" onClick={() => setTab('focus')}>Start focus session</button>
@@ -116,7 +117,7 @@ function PlanDay({ setTab }) {
           {candidates.map((t) => (
             <div key={t.id} className="check-row">
               <Check on={picked.has(t.id)} label={t.title} onClick={() => toggle(t.id)} />
-              <span className="grow">{t.title}</span><small className="muted">{t.duration || 30} min</small>
+              <span className="grow">{t.title}</span><small className="muted">{fmtDur(t.duration || 30)}</small>
             </div>
           ))}
         </div>
@@ -128,7 +129,7 @@ function PlanDay({ setTab }) {
         {plan.map((p) => (
           <div key={p.task.id} className="time-row">
             <span>{clock(toTime(p.at), profile.timeFormat)}</span>
-            <div className="block-card" style={catVars(p.task.cat)}><strong>{p.task.title}</strong><small>{p.length} min</small></div>
+            <div className="block-card" style={catVars(p.task.cat)}><strong>{p.task.title}</strong><small>{fmtDur(p.length)}</small></div>
           </div>
         ))}
         {!plan.length && <p className="quiet card">No free time left inside your working hours today.</p>}
@@ -165,7 +166,7 @@ function Focus({ taskId }) {
     const save = () => {
       store.save('sessions', finished);
       if (logAs) {
-        const data = { minutes: finished.minutes, ...(logAs === 'work' && { project: finished.title, workType: 'Deep work' }), ...(logAs === 'learning' && { subject: finished.title }), ...(logAs === 'home' && { activity: 'Custom', custom: finished.title }), ...(logAs === 'sport' && { sport: 'Other', other: finished.title }) };
+        const data = { minutes: finished.minutes, ...(logAs === 'work' && { project: finished.title, workType: 'Deep work' }), ...(logAs === 'learning' && { subject: finished.title }), ...(logAs === 'home' && { activity: 'Custom', custom: finished.title }), ...(logAs === 'sport' && { sport: 'Other', other: finished.title }), ...(CATEGORIES.some((c) => c.id === logAs && c.custom) && { what: finished.title }) };
         store.save('logs', { cat: logAs, date: today, time: finished.start, data, title: finished.title, note: finished.also.length ? `Also: ${finished.also.join(', ')}` : '' });
       }
       put(null); setFinished(null);
@@ -179,7 +180,7 @@ function Focus({ taskId }) {
         <Summary items={[[fmtDur(finished.planned), 'Planned', null, 'sky'], [fmtDur(finished.minutes), 'Actual', null, 'mint'], [finished.interruptions, 'Pauses', null, 'peach']]} />
         <p className="muted">Also add it to your log history as</p>
         <div className="chips wrap">
-          {[['work', 'Work'], ['learning', 'Learning'], ['sport', 'Sport'], ['home', 'Home'], ['', 'Don’t log']].map(([id, label]) => (
+          {[['work', 'Work'], ['learning', 'Learning'], ['sport', 'Sport'], ['home', 'Home'], ...CATEGORIES.filter((c) => c.custom).map((c) => [c.id, c.name]), ['', 'Don’t log']].map(([id, label]) => (
             <button key={label} aria-pressed={logAs === id} onClick={() => setLogAs(id)}>{label}</button>
           ))}
         </div>
@@ -235,8 +236,9 @@ function Focus({ taskId }) {
           <datalist id="focus-tasks">{tasks.filter((t) => !t.done).map((t) => <option key={t.id} value={t.title} />)}</datalist>
         </label>
         <div className="field"><span>Length</span>
-          <div className="chips wrap">{[25, 45, 60, 90].map((m) => <button key={m} aria-pressed={Number(minutes) === m} onClick={() => setMinutes(m)}>{m} min</button>)}</div>
+          <div className="chips wrap">{[25, 45, 60, 90].map((m) => <button type="button" key={m} aria-pressed={Number(minutes) === m} onClick={() => setMinutes(m)}>{fmtDur(m)}</button>)}</div>
         </div>
+        <Duration label="Or set your own" value={minutes} onChange={setMinutes} />
         <div className="field"><span>Also happening</span>
           <div className="chips wrap">{['Music', 'Podcast', 'Laundry', 'Coffee'].map((x) => <button key={x} aria-pressed={also.includes(x)} onClick={() => toggleAlso(x)}>{x}</button>)}</div>
         </div>

@@ -143,6 +143,8 @@ export function goalValue(goal, logs, today) {
   else if (unit === 'pages') auto = sum('pages');
   else if (unit === 'lessons') auto = sum('lessons');
   else if (unit === 'steps') auto = sum('steps');
+  else if (unit === 'ml') auto = sum('water');
+  else if (unit === 'episodes') auto = mine.reduce((a, l) => a + (Number(l.data.episodes) || 1), 0);
   else if (unit === 'hours') auto = mine.reduce((a, l) => a + (goal.cat === 'sleep' ? sleepMinutes(l.data) : Number(l.data.minutes) || 0), 0) / 60;
   else if (goal.cat === 'finance') auto = mine.filter((l) => l.data.type === (goal.type === 'under' ? 'Expense' : 'Savings')).reduce((a, l) => a + (Number(l.data.amount) || 0), 0);
   return Math.round((auto + (Number(goal.initial) || 0)) * 10) / 10;

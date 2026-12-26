@@ -2,7 +2,7 @@ import { useState } from 'react';
 import FollowUp from '../components/FollowUp';
 import Icon from '../components/Icon';
 import { Badge, CatIcon, Check, Empty, Page, Priority, Row, Section, Segmented, Summary, catVars } from '../components/ui';
-import { CAT } from '../data/categories';
+import { CAT, fmtDur } from '../data/categories';
 import { addDays, weekStart, dateRange } from '../lib/dates';
 import { clock, isDone, isMissed, isRepeating, isSkipped, longDay, overdue, shortDay, tasksOn, toggleDone, toggleSkipped } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
@@ -175,7 +175,7 @@ export function TaskDetail() {
       </div>
       <Facts rows={[
         ['calendar', 'Date and time', task.date ? `${shortDay(task.date, today)}${task.time ? ` · ${clock(task.time, profile.timeFormat)}` : ''}` : 'Inbox'],
-        ['clock', 'Duration', `${task.duration || 30} min`],
+        ['clock', 'Duration', fmtDur(task.duration || 30)],
         ['flag', 'Priority', priorityText(task.priority) ?? 'None'],
         ['bell', 'Reminder', reminderText(task.reminder)],
         ['refresh', 'Repeat', isRepeating(task) ? task.repeat : 'Never'],

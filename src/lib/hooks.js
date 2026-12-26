@@ -28,20 +28,26 @@ export function useConnections() {
 export const useExternalEvents = () => useConnections().calendar?.items ?? [];
 
 /** Current temperature from Open-Meteo, a free service that needs no account. Only the city name is sent. */
-export function useWeather(city) {
+export function useWeather(city, place) {
+  // A city chosen from the list carries its position; one typed earlier is looked up by name.
+  const chosen = place && place.name === city ? place : null;
   const [state, setState] = useState({ status: city ? 'loading' : 'unset' });
   useEffect(() => {
     if (!city) { setState({ status: 'unset' }); return undefined; }
     let alive = true;
-    const key = `buddy:weather:${city.toLowerCase()}`;
+    const key = `buddy:weather:${city.toLowerCase()}${chosen ? `:${chosen.lat},${chosen.lon}` : ''}`;
     (async () => {
       try {
         const cached = JSON.parse(sessionStorage.getItem(key) ?? 'null');
         if (cached && Date.now() - cached.at < 30 * 60000) { setState({ status: 'ok', ...cached }); return; }
-        const geo = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`)).json();
-        const place = geo.results?.[0];
-        if (!place) { if (alive) setState({ status: 'unknown' }); return; }
-        const data = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,weather_code`)).json();
+        let at = chosen;
+        if (!at) {
+          const geo = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`)).json();
+          const found = geo.results?.[0];
+          if (!found) { if (alive) setState({ status: 'unknown' }); return; }
+          at = { lat: found.latitude, lon: found.longitude };
+        }
+        const data = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${at.lat}&longitude=${at.lon}&current=temperature_2m,weather_code`)).json();
         const value = { temp: Math.round(data.current.temperature_2m), code: data.current.weather_code, at: Date.now() };
         sessionStorage.setItem(key, JSON.stringify(value));
         if (alive) setState({ status: 'ok', ...value });
@@ -50,7 +56,7 @@ export function useWeather(city) {
       }
     })();
     return () => { alive = false; };
-  }, [city]);
+  }, [city, chosen?.lat, chosen?.lon]);
   return state;
 }
 

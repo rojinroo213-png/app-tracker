@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import Icon from './Icon';
-import { Area, LogFields, Num, Pick, Select, Text } from './fields';
-import { Mascot, Row, Sheet, catVars } from './ui';
-import { CAT, CATEGORIES } from '../data/categories';
+import { Area, Duration, LogFields, Num, Pick, Save, Select, Text } from './fields';
+import { Art, Mascot, Need, Row, Sheet, catVars } from './ui';
+import { CAT, CATEGORIES, COLOURS, fmtDur, tracked } from '../data/categories';
+import { goalKinds } from '../data/goalKinds';
+import { PICKABLE } from './Icon';
 import { addDays, todayISO } from '../lib/dates';
 import { isRepeating, longDay, toMin, toTime } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
@@ -13,7 +15,7 @@ import { uid } from '../lib/state';
 const nowTime = () => { const d = new Date(); return toTime(d.getHours() * 60 + d.getMinutes()); };
 const REMINDERS = [['none', 'None'], ['10', '10 min'], ['30', '30 min'], ['60', '1 hour'], ['1440', '1 day']];
 const REPEATS = [['none', 'Never'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
-const catOptions = CATEGORIES.map((c) => [c.id, c.short || c.name]);
+const catOptions = () => CATEGORIES.map((c) => [c.id, c.short || c.name]);
 
 export function useForm(initial) {
   const [values, setValues] = useState(initial);
@@ -21,20 +23,25 @@ export function useForm(initial) {
   return [values, set, (key) => ({ value: values[key], onChange: (v) => set(key, v) })];
 }
 
-const Save = ({ disabled, children }) => <button className="btn primary block" type="submit" disabled={disabled}>{children}</button>;
 const Form = ({ onSubmit, children }) => (
-  <form className="stack" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>{children}</form>
+  <form className="stack" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+    <p className="legend-need"><Need /> Needed to save</p>
+    {children}
+  </form>
 );
 
 /* -------------------------------------------------------------- choosing */
 
 function AddSheet({ date }) {
   const { open, close } = useOverlay();
-  const { go } = useRoute();
+  const { route, go } = useRoute();
+  // Adding a goal from a category's page starts in that category.
+  const viewing = route.view === 'insight' ? route.cat : undefined;
   const rows = [
     ['Plan', [['plus', 'books', 'Quick add', 'A title and a time, for today', () => open('quick', { date })],
       ['check', 'work', 'New task', 'Something you intend to do', () => open('task', { date })],
-      ['calendar', 'sport', 'Plan my day', 'Fit tasks into free time', () => { close(); go('planning', { tab: 'plan' }); }]]],
+      ['calendar', 'sport', 'Plan my day', 'Fit tasks into free time', () => { close(); go('planning', { tab: 'plan' }); }],
+      ['target', 'learning', 'New goal', 'Something to move toward', () => open('goal', { cat: viewing })]]],
     ['Schedule', [['clock', 'finance', 'New event', 'A time you need to attend', () => open('event', { date })]]],
     ['Log', [['edit', 'health', 'Record something', 'What actually happened', () => open('logPicker', { date })],
       ['play', 'books', 'Start a focus timer', 'Track time as you go', () => { close(); go('planning', { tab: 'focus' }); }]]],
@@ -56,19 +63,23 @@ function AddSheet({ date }) {
 function LogPickerSheet({ date }) {
   const { open, close } = useOverlay();
   const { profile } = useStore();
-  const mine = CATEGORIES.filter((c) => profile.categories.includes(c.id));
+  const mine = tracked(profile);
   return (
     <Sheet title="What are you logging?" onClose={close} tint="lilac">
       <div className="tiles">
         {mine.map((c) => (
           <button key={c.id} className="tile" style={catVars(c.id)} onClick={() => open('log', { cat: c.id, date })}>
-            <span className="art"><img src={`/art/${c.id}.webp`} alt="" /></span>
+            <Art name={c.id} size={62} />
             <span>{c.short || c.name}</span>
           </button>
         ))}
         <button className="tile" style={catVars('work')} onClick={() => open('note', { date })}>
           <span className="art"><img src="/art/day.webp" alt="" /></span>
           <span>Note</span>
+        </button>
+        <button className="tile new" onClick={() => open('category', { then: 'log', date })}>
+          <span className="art icon-art"><Icon name="plus" size={28} /></span>
+          <span>New category</span>
         </button>
       </div>
     </Sheet>
@@ -93,6 +104,8 @@ function LogSheet({ cat, id, date, preset }) {
   const required = new Set(category.fields.filter((f) => f.required).map((f) => f.key));
   const filled = Object.entries(data).some(([k, v]) => !required.has(k) && v !== '' && v != null) || meta.note.trim()
     || (data.type && data.amount);
+  // Only new money entries insist on an amount, so editing an older one is never blocked.
+  const needsAmount = cat === 'finance' && !existing;
 
   const submit = () => {
     const out = { ...data };
@@ -114,9 +127,9 @@ function LogSheet({ cat, id, date, preset }) {
           <Text label="Logged for" type="date" required {...bind('date')} />
           <Text label="Time" type="time" {...bind('time')} />
         </div>
-        <LogFields category={category} data={data} set={set} profile={store.profile} />
+        <LogFields category={category} data={data} set={set} profile={store.profile} needed={needsAmount ? ['amount'] : []} />
         <Area label="Notes" placeholder="Anything worth remembering?" {...bind('note')} />
-        <Save disabled={!filled}>Save entry</Save>
+        <Save disabled={!filled} hint="Fill in at least one detail or a note." missing={[!meta.date && 'Date', needsAmount && !data.amount && 'Amount']}>Save entry</Save>
       </Form>
     </Sheet>
   );
@@ -135,10 +148,10 @@ function NoteSheet({ id, date }) {
   return (
     <Sheet title="Note" onClose={close} tint="mint">
       <Form onSubmit={submit}>
-        <Area label="What's on your mind?" rows={5} autoFocus {...bind('text')} />
+        <Area label="What's on your mind?" rows={5} autoFocus required {...bind('text')} />
         <Pick label="Mood" options={['Low', 'Okay', 'Good', 'Great']} {...bind('mood')} />
         <Text label="Tags" placeholder="work, idea" {...bind('tags')} />
-        <Save disabled={!v.text.trim()}>Save note</Save>
+        <Save missing={[!v.text.trim() && 'your note']}>Save note</Save>
       </Form>
     </Sheet>
   );
@@ -159,7 +172,7 @@ function ListEditor({ label, items, onChange, placeholder }) {
         </div>
       ))}
       <div className="add-row">
-        <input value={draft} placeholder={placeholder} aria-label={label} onChange={(e) => setDraft(e.target.value)}
+        <input value={draft} placeholder={placeholder} aria-label={label} onChange={(e) => setDraft(e.target.value)} onBlur={add}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         <button type="button" className="icon-btn" onClick={add} aria-label="Add"><Icon name="plus" /></button>
       </div>
@@ -189,16 +202,16 @@ function TaskSheet({ id, date, preset }) {
           <Text label="Date (empty = inbox)" type="date" {...bind('date')} />
           <Text label="Time" type="time" {...bind('time')} />
         </div>
-        <Num label="Duration" unit="min" {...bind('duration')} />
+        <Duration label="Duration" {...bind('duration')} />
         <Pick label="Priority" options={[[1, 'P1 High'], [2, 'P2 Medium'], [3, 'P3 Low'], [0, 'None']]} required {...bind('priority')} />
         <Pick label="Reminder" options={REMINDERS} required {...bind('reminder')} />
         <Pick label="Repeat" options={REPEATS} required value={v.repeat} onChange={(x) => set('repeat', x)} />
-        <Pick label="Category" options={catOptions} required {...bind('cat')} />
+        <Pick label="Category" options={catOptions()} required {...bind('cat')} />
         <Select label="Project" options={[['', 'No project'], ...store.projects.map((p) => [p.id, p.name])]} {...bind('projectId')} />
         <ListEditor label="Subtasks" placeholder="Add a step" items={v.subtasks ?? []} onChange={(x) => set('subtasks', x)} />
         <Area label="Notes" rows={2} {...bind('notes')} />
         <Text label="Attachment link" type="url" placeholder="https://…" {...bind('link')} />
-        <Save disabled={!v.title.trim()}>{existing ? 'Save task' : 'Create task'}</Save>
+        <Save missing={[!v.title.trim() && 'Title']}>{existing ? 'Save task' : 'Create task'}</Save>
       </Form>
     </Sheet>
   );
@@ -219,7 +232,7 @@ function QuickSheet({ date }) {
         <Text label="What do you need to do?" autoFocus required {...bind('title')} />
         <Text label="Time" type="time" {...bind('time')} />
         <Pick label="Priority" options={[[1, 'P1'], [2, 'P2'], [3, 'P3']]} {...bind('priority')} />
-        <Save disabled={!v.title.trim()}>Add to today</Save>
+        <Save missing={[!v.title.trim() && 'What you need to do']}>Add to today</Save>
       </Form>
     </Sheet>
   );
@@ -234,7 +247,7 @@ function PickTaskSheet({ date, time, minutes }) {
       {waiting.length > 0 && (
         <div className="card flush list">
           {waiting.map((t) => (
-            <Row key={t.id} cat={t.cat} title={t.title} sub={`${t.duration || 30} min`} trailing={<Icon name="plus" />}
+            <Row key={t.id} cat={t.cat} title={t.title} sub={fmtDur(t.duration || 30)} trailing={<Icon name="plus" />}
               onClick={() => { store.save('tasks', { ...t, date, time }); close(); }} />
           ))}
         </div>
@@ -283,7 +296,7 @@ function RescheduleSheet({ kind, id, from }) {
           <Text label="Date" type="date" required {...bind('date')} />
           <Text label="Time" type="time" {...bind('time')} />
         </div>
-        <Save>Move it</Save>
+        <Save missing={[!v.date && 'Date']}>Move it</Save>
       </Form>
     </Sheet>
   );
@@ -315,13 +328,13 @@ function EventSheet({ id, date }) {
         </div>
         <Text label="Location" {...bind('location')} />
         <Text label="With" {...bind('withWho')} />
-        <Pick label="Category" options={[['work', 'Work'], ['health', 'Health'], ['social', 'Social'], ['home', 'Personal']]} required {...bind('cat')} />
+        <Pick label="Category" options={[['work', 'Work'], ['health', 'Health'], ['social', 'Social'], ['home', 'Personal'], ...CATEGORIES.filter((c) => c.custom).map((c) => [c.id, c.name])]} required {...bind('cat')} />
         <Pick label="Reminder" options={REMINDERS} required {...bind('reminder')} />
         <Pick label="Repeat" options={REPEATS} required {...bind('repeat')} />
         <Area label="Description" rows={2} {...bind('desc')} />
         <Area label="Notes" rows={2} {...bind('notes')} />
         <Text label="Attachment link" type="url" placeholder="https://…" {...bind('link')} />
-        <Save disabled={!v.title.trim()}>Save event</Save>
+        <Save missing={[!v.title.trim() && 'Title', !v.date && 'Date', !v.start && 'Start time']}>Save event</Save>
       </Form>
     </Sheet>
   );
@@ -329,48 +342,58 @@ function EventSheet({ id, date }) {
 
 /* ------------------------------------------------------ goals, projects */
 
-const UNITS = {
-  sport: ['km', 'times', 'hours'], books: ['books', 'pages', 'hours'], finance: ['€'], learning: ['lessons', 'hours', 'times'],
-  health: ['steps', 'kg', 'times'], social: ['times', 'hours'], sleep: ['hours', 'times'], work: ['hours', 'times'], podcast: ['times', 'hours'],
-  food: ['meals'], home: ['times', 'hours'],
-};
-
-function GoalSheet({ id }) {
+function GoalSheet({ id, cat: from }) {
   const store = useStore();
   const { close, notify } = useOverlay();
+  const { profile } = store;
   const existing = store.goals.find((g) => g.id === id);
+  const start = (cat) => {
+    const first = cat ? goalKinds(cat, profile)[0] : null;
+    return { cat: cat ?? '', type: first?.type ?? '', unit: first?.unit ?? '', frame: first?.frame ?? 'long' };
+  };
   const [v, set, bind] = useForm(() => ({
-    title: '', cat: 'sport', type: 'total', target: '', unit: 'km', frame: 'long', end: '', initial: '', milestones: [], projectId: '',
-    start: todayISO(), ...existing,
+    title: '', target: '', end: '', initial: '', milestones: [], projectId: '', start: todayISO(), ...start(from), ...existing,
   }));
-  const units = (UNITS[v.cat] ?? ['times']).map((u) => (u === 'kg' ? store.profile.weightUnit : u)).map((u) => (u === '€' ? [u, store.profile.currency] : [u, u]));
-  if (v.unit && !units.some(([u]) => u === v.unit)) units.unshift([v.unit, v.unit]);
+  const kinds = v.cat ? [...goalKinds(v.cat, profile)] : [];
+  let kind = kinds.find((k) => k.type === v.type && k.unit === v.unit);
+  if (!kind && existing && existing.cat === v.cat) {
+    // A goal made another way keeps how it was counted unless a new kind is chosen.
+    kind = { id: 'current', label: `As now (${existing.unit || 'times'})`, type: existing.type, unit: existing.unit };
+    kinds.unshift(kind);
+  }
+  const choose = (next) => { set('type', next.type); set('unit', next.unit); set('frame', next.frame ?? v.frame); };
+  const unitText = v.unit === '€' ? profile.currency : v.unit;
   const submit = () => {
     // Changing what is measured drops the mapping carried over from the old app.
     const moved = existing && (existing.unit !== v.unit || existing.cat !== v.cat);
     store.save('goals', {
       ...v, title: v.title.trim(), target: Number(v.target), initial: Number(v.initial) || 0,
       ...(moved ? { key: undefined, scale: undefined, baseline: undefined } : null),
+      ...(kind?.key ? { key: kind.key, scale: undefined } : null),
     });
+    // A goal needs its category on screen, so that category is now tracked.
+    if (!CAT[v.cat]?.custom && !profile.categories.includes(v.cat)) store.setProfile({ categories: [...profile.categories, v.cat] });
     close();
     if (!existing) notify(store.goals.length ? 'Goal created' : 'Your first goal is set', { body: 'Buddy will tell you if you are on pace.', mood: 'love' });
   };
   return (
     <Sheet title={existing ? 'Edit goal' : 'New goal'} onClose={close} tint="peach">
       <Form onSubmit={submit}>
-        <Text label="What do you want to reach?" required autoFocus={!existing} {...bind('title')} />
-        <Pick label="Area" options={catOptions} required value={v.cat} onChange={(cat) => { set('cat', cat); set('unit', UNITS[cat][0]); }} />
-        <Pick label="Type" options={[['total', 'Add up to a total'], ['reach', 'Reach a level'], ['times', 'Times per period'], ['under', 'Keep under'], ['maintain', 'Maintain']]} required {...bind('type')} />
-        <div className="pair">
-          <Num label="Target" {...bind('target')} />
-          <Select label="Unit" options={units} {...bind('unit')} />
-        </div>
-        <Pick label="Time frame" options={[['week', 'Weekly'], ['month', 'Monthly'], ['long', 'Long-term']]} required {...bind('frame')} />
-        {v.frame === 'long' && <Text label="End date" type="date" {...bind('end')} />}
-        <Num label="Already done before today (optional)" {...bind('initial')} />
-        <ListEditor label="Milestones" placeholder="Add a milestone" items={v.milestones ?? []} onChange={(x) => set('milestones', x)} />
-        <Select label="Linked project" options={[['', 'None'], ...store.projects.map((p) => [p.id, p.name])]} {...bind('projectId')} />
-        <Save disabled={!v.title.trim() || !Number(v.target)}>{existing ? 'Save goal' : 'Create goal'}</Save>
+        <Pick label="Category" needed required options={catOptions()} value={v.cat}
+          onChange={(cat) => { const next = start(cat); set('cat', cat); set('type', next.type); set('unit', next.unit); set('frame', next.frame); }} />
+        {!v.cat ? <p className="hint">Choose a category to see what you can aim for.</p> : (
+          <>
+            <Pick label="What to count" needed required value={kind?.id} options={kinds.map((k) => [k.id, k.label])} onChange={(x) => choose(kinds.find((k) => k.id === x))} />
+            <Text label="Name your goal" placeholder={kind?.example} required {...bind('title')} />
+            <Num label="Target" unit={unitText} needed {...bind('target')} />
+            <Pick label="Time frame" options={[['week', 'Weekly'], ['month', 'Monthly'], ['long', 'Long-term']]} required {...bind('frame')} />
+            {v.frame === 'long' && <Text label="End date" type="date" {...bind('end')} />}
+            <Num label="Already done before today (optional)" unit={unitText} {...bind('initial')} />
+            <ListEditor label="Milestones" placeholder="Add a milestone" items={v.milestones ?? []} onChange={(x) => set('milestones', x)} />
+            <Select label="Linked project" options={[['', 'None'], ...store.projects.map((p) => [p.id, p.name])]} {...bind('projectId')} />
+          </>
+        )}
+        <Save missing={[!v.cat && 'Category', v.cat && !v.title.trim() && 'Name', v.cat && !Number(v.target) && 'Target']}>{existing ? 'Save goal' : 'Create goal'}</Save>
       </Form>
     </Sheet>
   );
@@ -395,11 +418,11 @@ function ProjectSheet({ id }) {
       <Form onSubmit={submit}>
         <Text label="Name" required autoFocus={!existing} {...bind('name')} />
         <Area label="What does done look like?" rows={2} {...bind('outcome')} />
-        <Pick label="Area" options={[['work', 'Work'], ['sport', 'Sport'], ['learning', 'Learning'], ['finance', 'Finance'], ['health', 'Health'], ['home', 'Home']]} required {...bind('area')} />
+        <Pick label="Area" options={[['work', 'Work'], ['sport', 'Sport'], ['learning', 'Learning'], ['finance', 'Finance'], ['health', 'Health'], ['home', 'Home'], ...CATEGORIES.filter((c) => c.custom).map((c) => [c.id, c.name])]} required {...bind('area')} />
         <Text label="Deadline" type="date" {...bind('deadline')} />
         <ListEditor label="Milestones" placeholder="Add a milestone" items={v.milestones ?? []} onChange={(x) => set('milestones', x)} />
         <Select label="Linked goal" options={[['', 'None'], ...store.goals.map((g) => [g.id, g.title])]} {...bind('goalId')} />
-        <Save disabled={!v.name.trim()}>{existing ? 'Save project' : 'Create project'}</Save>
+        <Save missing={[!v.name.trim() && 'Name']}>{existing ? 'Save project' : 'Create project'}</Save>
       </Form>
     </Sheet>
   );
@@ -407,24 +430,72 @@ function ProjectSheet({ id }) {
 
 /* ---------------------------------------------------------------- other */
 
-function CheckinSheet() {
+function CheckinSheet({ id }) {
   const store = useStore();
-  const { close } = useOverlay();
-  const [v, set, bind] = useForm({ title: '', cat: 'health' });
-  const submit = () => { store.save('checkins', { title: v.title.trim(), cat: v.cat }); set('title', ''); };
+  const { close, notify } = useOverlay();
+  const existing = store.checkins.find((c) => c.id === id);
+  const [v, , bind] = useForm(() => ({ title: '', cat: 'health', details: '', ...existing }));
+  const submit = () => {
+    store.save('checkins', { ...v, id, title: v.title.trim(), details: v.details.trim() });
+    close();
+    notify(existing ? 'Habit saved' : 'Habit added', { body: existing ? '' : 'Tap it to see its history.' });
+  };
   return (
-    <Sheet title="Daily check-ins" onClose={close} tint="mint">
-      {store.checkins.length > 0 && (
-        <div className="card flush list">
-          {store.checkins.map((c) => (
-            <Row key={c.id} cat={c.cat} title={c.title} trailing={<Icon name="trash" />} onClick={() => store.remove('checkins', c.id)} />
-          ))}
-        </div>
-      )}
+    <Sheet title={existing ? 'Edit habit' : 'New habit'} onClose={close} tint="mint">
       <Form onSubmit={submit}>
-        <Text label="New check-in or habit" placeholder="Drink 2 L of water" {...bind('title')} />
-        <Pick label="Category" options={catOptions} required {...bind('cat')} />
-        <Save disabled={!v.title.trim()}>Add</Save>
+        <Text label="Habit or check-in" placeholder="Drink water" required autoFocus={!existing} {...bind('title')} />
+        <Text label="Details or aim (optional)" placeholder="2 L a day, before lunch" {...bind('details')} />
+        <Pick label="Category" options={catOptions()} required {...bind('cat')} />
+        <Save missing={[!v.title.trim() && 'Habit']}>{existing ? 'Save habit' : 'Add habit'}</Save>
+      </Form>
+    </Sheet>
+  );
+}
+
+function CategorySheet({ id, then, date }) {
+  const store = useStore();
+  const { close, open, notify } = useOverlay();
+  const existing = store.categories.find((c) => c.id === id);
+  const [v, set, bind] = useForm(() => ({
+    name: '', icon: 'camera', color: ['teal', 'berry', 'slate'][store.categories.length % 3], unit: '', types: [], ...existing,
+  }));
+  const name = v.name.trim();
+  const taken = CATEGORIES.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase());
+  const submit = () => {
+    const saved = store.save('categories', { ...v, id, name, unit: v.unit.trim().toLowerCase(), archived: false });
+    if (then === 'log') open('log', { cat: saved, date });
+    else close();
+    notify(existing ? 'Category saved' : 'Category added', { body: name });
+  };
+  const remove = () => open('confirm', {
+    title: 'Remove category?', label: 'Remove', body: 'Its entries and goals stay in your history. It just stops being offered.',
+    onConfirm: () => store.save('categories', { ...existing, archived: true }),
+  });
+  return (
+    <Sheet title={existing ? 'Edit category' : 'New category'} onClose={close} tint={COLOURS[v.color]}>
+      <Form onSubmit={submit}>
+        <div className="preview" style={catVars(v.color)}>
+          <span className="art icon-art"><Icon name={v.icon} size={34} /></span>
+          <strong>{name || 'Your category'}</strong>
+        </div>
+        <Text label="Name" placeholder="Content, Music, Dog…" required maxLength={24} autoFocus={!existing} {...bind('name')} />
+        <div className="field">
+          <span>Icon</span>
+          <div className="icon-grid" role="group" aria-label="Icon">
+            {PICKABLE.map((i) => <button key={i} type="button" aria-label={i} aria-pressed={v.icon === i} onClick={() => set('icon', i)}><Icon name={i} size={20} /></button>)}
+          </div>
+        </div>
+        <div className="field">
+          <span>Colour</span>
+          <div className="swatches" role="group" aria-label="Colour">
+            {Object.keys(COLOURS).map((c) => <button key={c} type="button" aria-label={c} aria-pressed={v.color === c} style={catVars(c)} onClick={() => set('color', c)} />)}
+          </div>
+        </div>
+        <Text label="What do you count? (optional)" placeholder="posts, songs, walks" maxLength={16} {...bind('unit')} />
+        <ListEditor label="Types (optional)" placeholder="Reel, Story, Carousel…" items={(v.types ?? []).map((t) => ({ id: t, title: t }))}
+          onChange={(items) => set('types', [...new Set(items.map((i) => i.title))])} />
+        <Save missing={[!name && 'Name']} disabled={taken} hint="You already have a category with this name.">{existing ? 'Save category' : 'Create category'}</Save>
+        {existing && <button type="button" className="btn danger-line block" onClick={remove}>Remove category</button>}
       </Form>
     </Sheet>
   );
@@ -463,7 +534,7 @@ function CategoryFilterSheet({ value, onChange }) {
 
 export const MENU = [
   ['home', 'home', 'Home'], ['history', 'history', 'Log history'], ['calendar', 'calendar', 'Calendar'], ['tasks', 'check', 'Tasks'],
-  ['planning', 'clock', 'Planning'], ['projects', 'folder', 'Projects'], ['goals', 'target', 'Goals'], ['insights', 'insights', 'Insights'],
+  ['habits', 'repeat', 'Habits'], ['planning', 'clock', 'Planning'], ['projects', 'folder', 'Projects'], ['goals', 'target', 'Goals'], ['insights', 'insights', 'Insights'],
   ['notifications', 'bell', 'Notifications'], ['profile', 'user', 'Profile'], ['settings', 'settings', 'Settings'],
 ];
 
@@ -485,7 +556,7 @@ function MenuSheet() {
 
 const SHEETS = {
   add: AddSheet, logPicker: LogPickerSheet, log: LogSheet, note: NoteSheet, task: TaskSheet, quick: QuickSheet, pickTask: PickTaskSheet,
-  reschedule: RescheduleSheet, event: EventSheet, goal: GoalSheet, project: ProjectSheet, checkin: CheckinSheet, confirm: ConfirmSheet,
+  reschedule: RescheduleSheet, event: EventSheet, goal: GoalSheet, project: ProjectSheet, checkin: CheckinSheet, category: CategorySheet, confirm: ConfirmSheet,
   categories: CategoryFilterSheet, menu: MenuSheet,
 };
 

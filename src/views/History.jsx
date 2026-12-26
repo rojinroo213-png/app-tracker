@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Chips, Empty, Page, Summary, catVars } from '../components/ui';
-import { CAT, CATEGORIES, fmtDur, sleepMinutes } from '../data/categories';
+import { CAT, fmtDur, sleepMinutes, tracked } from '../data/categories';
 import { addDays, parse, weekStart } from '../lib/dates';
 import { clock, longDay, streak } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
@@ -66,7 +66,7 @@ export default function History() {
       </div>
 
       <Chips coloured value={cat} onChange={setCat}
-        options={[['all', 'All'], ...CATEGORIES.filter((c) => profile.categories.includes(c.id) || c.id === cat).map((c) => [c.id, c.short || c.name])]} />
+        options={[['all', 'All'], ...[...tracked(profile), ...(cat === 'all' || tracked(profile).some((c) => c.id === cat) ? [] : [CAT[cat]])].map((c) => [c.id, c.short || c.name])]} />
 
       <Summary items={[
         [dayLogs.length, date === today ? 'Entries today' : 'Entries', 'check', 'mint'],
@@ -79,7 +79,7 @@ export default function History() {
       {!everInCat.length ? (
         cat === 'all'
           ? <Empty mood="thinking" tint="mint" title="Nothing logged yet" body="Log how you slept, what you ate or a short walk. It takes ten seconds." button="Log your first entry" onClick={() => open('logPicker', { date })} />
-          : <Empty art={cat} tint={CAT[cat].tint} title={NOTHING[cat]} body={HINT[cat]} button={CAT[cat].log} onClick={() => open('log', { cat, date })} />
+          : <Empty art={cat} tint={CAT[cat].tint} title={NOTHING[cat] ?? `No ${CAT[cat].name} entries yet`} body={HINT[cat] ?? 'Your first one starts the history.'} button={CAT[cat].log} onClick={() => open('log', { cat, date })} />
       ) : (
         <>
           <div className="entries">
@@ -133,6 +133,7 @@ export default function History() {
           {cat !== 'all' && <button className="btn block" onClick={() => go('insight', { cat })}>See {CAT[cat].name} insights</button>}
         </>
       )}
+      {cat !== 'all' && <button className="link center-self" onClick={() => open('goal', { cat })}>Set a {CAT[cat].name.toLowerCase()} goal</button>}
     </Page>
   );
 }

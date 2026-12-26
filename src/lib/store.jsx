@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { cloudConfigured, deviceName, emailLink, linkReady, onAuthChange, pull, push, supabase } from './cloud';
 import { setWeekStart, todayISO } from './dates';
+import { registerCategories } from '../data/categories';
 import { buildDemo } from '../data/demo';
 import {
   COLLECTIONS, KEY, emptyState, live, loadState, mergeStates, nowISO, uid, upgrade,
@@ -20,6 +21,7 @@ export function StoreProvider({ children }) {
   const latest = useRef(state);
   latest.current = state;
   setWeekStart(state.profile.weekStartsOn);
+  registerCategories(state.categories, [state.logs, state.tasks, state.events, state.goals, state.checkins].flatMap((list) => list.map((r) => r.cat)));
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full */ }

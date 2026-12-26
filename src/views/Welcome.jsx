@@ -18,7 +18,7 @@ export default function Welcome() {
           <h1>What do you want to track?</h1>
           <p className="muted">Pick your categories. You can change this later.</p>
           <div className="areas">
-            {CATEGORIES.map((c) => (
+            {CATEGORIES.filter((c) => !c.custom).map((c) => (
               <button key={c.id} className="card area" style={catVars(c.id)} aria-pressed={picked.includes(c.id)} onClick={() => flip(c.id)}>
                 <Art name={c.id} size={72} />
                 <strong>{c.short || c.name}</strong>

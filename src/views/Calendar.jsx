@@ -2,15 +2,13 @@ import { useState } from 'react';
 import Icon from '../components/Icon';
 import { Bars } from '../components/charts';
 import { Badge, Chips, Empty, Page, Priority, Row, Segmented, Summary, catVars } from '../components/ui';
-import { CATEGORIES } from '../data/categories';
+import { CATEGORIES, fmtDur } from '../data/categories';
 import { addDays, addMonths, monthGrid, parse, startOfMonth, endOfMonth, weekStart, weekdayNames, dateRange } from '../lib/dates';
 import { useExternalEvents } from '../lib/hooks';
 import { between, clock, dayItems, isMissed, longDay, shortDay } from '../lib/model';
 import { useOverlay } from '../lib/overlay';
 import { useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
-
-const ALL = CATEGORIES.map((c) => c.id);
 
 export default function Calendar() {
   const store = useStore();
@@ -21,10 +19,13 @@ export default function Calendar() {
   const [mode, setMode] = useState(route.mode ?? 'month');
   const [date, setDate] = useState(route.date ?? today);
   const [kind, setKind] = useState('all');
-  const [cats, setCats] = useState(ALL);
+  const [hidden, setHidden] = useState([]); // hidden rather than shown, so a new category appears by itself
+  const ids = CATEGORIES.map((c) => c.id);
+  const cats = ids.filter((id) => !hidden.includes(id));
+  const setCats = (list) => setHidden(ids.filter((id) => !list.includes(id)));
 
   const itemsOn = (d) => dayItems(store, external, d).filter((i) => (kind === 'all' || i.kind === kind || (kind === 'event' && i.kind === 'external'))
-    && (!i.cat || cats.includes(i.cat)));
+    && (!i.cat || !hidden.includes(i.cat)));
 
   const range = mode === 'day' ? [date, date]
     : mode === 'week' ? [weekStart(date), addDays(weekStart(date), 6)]
@@ -66,7 +67,7 @@ export default function Calendar() {
       <Segmented options={[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['agenda', 'Agenda']]} value={mode} onChange={setMode} />
       <Summary items={[[count('event'), 'Events', 'calendar', 'sky'], [count('task'), 'Tasks', 'check', 'lilac'], [count('activity'), 'Logged', 'chart', 'mint']]} />
       <Chips value={kind} onChange={(k) => (k === 'all' && kind === 'all' ? open('categories', { value: cats, onChange: setCats }) : setKind(k))}
-        options={[['all', cats.length === ALL.length ? 'All' : `Categories (${cats.length})`], ['event', 'Events'], ['task', 'Tasks'], ['activity', 'Activities']]} />
+        options={[['all', cats.length === ids.length ? 'All' : `Categories (${cats.length})`], ['event', 'Events'], ['task', 'Tasks'], ['activity', 'Activities']]} />
 
       {nothing && <Empty mood="happy" tint="mint" title="Your calendar is open" body="Events and tasks you schedule appear here. You can also bring in Google or Apple Calendar." button="Add event or task" onClick={() => open('add', { date })}>
         <button className="link" onClick={() => go('settings', { section: 'connections' })}>Connect a calendar</button>
@@ -149,7 +150,7 @@ export default function Calendar() {
         <section className="section">
           <div className="section-head"><h2>Unscheduled</h2><button className="link" onClick={() => go('planning', { tab: 'plan' })}>Plan my day</button></div>
           <div className="card flush list">
-            {tasks.filter((t) => !t.date && !t.done && !t.notDone).map((t) => <Row key={t.id} cat={t.cat} title={t.title} sub={`${t.duration || 30} min · tap to open`} onClick={() => go('task', { id: t.id })} />)}
+            {tasks.filter((t) => !t.date && !t.done && !t.notDone).map((t) => <Row key={t.id} cat={t.cat} title={t.title} sub={`${fmtDur(t.duration || 30)} · tap to open`} onClick={() => go('task', { id: t.id })} />)}
           </div>
         </section>
       )}
